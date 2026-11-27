@@ -1,0 +1,22 @@
+{
+  "name": "klio",
+  "version": "3.7.1",
+  "description": "Klio: an open source 3D strategy game for learning history with spaced repetition (FSRS 5).",
+  "type": "module",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs && node scripts/serve.mjs",
+    "serve": "node scripts/serve.mjs"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
