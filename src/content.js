@@ -105,6 +105,12 @@ export const CIVS = {
 };
 
 export const VERSIONS = [
+  { v: '3.20.1', date: '28. 11. 2026', title: 'Language choice at sign in and the open source edition 3.20',
+    items: [
+      '<b>Language right at sign in.</b> The sign in screen has an English or Slovenščina button, so you can switch the language before you sign in.',
+      '<b>Open source edition 3.20 on GitHub.</b> The English open source edition at github.com/nikb12e/klio now has everything up to 3.20. It runs without sign in or a server, and its AI tasks use your own OpenRouter, Anthropic or OpenAI key, which stays in the browser.',
+      '<b>English text.</b> The Neolithic label on the chronicle timeline is now in English in the English version.',
+    ] },
   { v: '3.20', date: '28. 11. 2026', title: 'English version and automatic language choice',
     items: [
       '<b>Klio in English.</b> The whole game is now also in English at klio.xtrslab.com/en: the interface, all the material from the notes (56 concepts and 112 tasks), the chronicle, the guide, sign in and the version history. Both versions share the same progress, cards and reviews.',
