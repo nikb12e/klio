@@ -1,6 +1,6 @@
 
-/* Klio · study material. Every statement follows the original history notes.
-   Anything not in the notes is marked extra. Replace this file with your own material (see README). */
+/* Klio · English study material (translation of src/data_raw.js, same ids). Every statement follows the original history notes.
+   Anything not in the notes is marked extra. */
 window.KLIO = (() => {
   const topics = [
     { id: 'uvod', n: 'I', title: 'Introduction to history', sub: 'What history is and how we divide time', pig: 'oker', src: 'History_01_Introduction.md' },

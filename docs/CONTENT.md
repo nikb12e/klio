@@ -67,3 +67,7 @@ Facts whose label starts with *Time* or *Named* are not used for recognition que
 1. Every concept id used in `STAGES`, `BUILD` and `CIVS` exists in `cards` and has questions.
 2. Every question's `c` points to an existing concept.
 3. Run `npm run dev`, open Menu → Knowledge tree and check that every age shows its concepts.
+
+## AI tasks
+
+If you enable AI tasks (Menu → AI tasks, with your own key), Klio sends the question and the answer of up to six concepts you are learning to the model and asks for new tasks that use only those facts. The answer text of each concept is therefore the "note" the model works from: the more complete it is, the better the tasks. Generated tasks are validated (type, length, required fields), stored on the device and used like the questions in `data_raw.js`.

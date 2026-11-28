@@ -1,31 +1,40 @@
 # Architecture
 
-Klio is plain JavaScript (ES modules) bundled with esbuild, rendered with Three.js r170. There is no framework and no backend: the page is `index.html` (all styles and the loading screen), `data.js` (the study material) and `game.js` (the bundle).
+Klio is plain JavaScript (ES modules) bundled with esbuild and rendered with Three.js r170. There is no framework and no backend: the page is `index.html` (all styles and the loading screen), `data.js` (the study material) and `game.js` (the bundle). This edition has no accounts and no server; the only network requests are the static assets and, if you enable them, the AI requests to the provider you chose.
 
 ## Boot
 
 1. `index.html` shows the loading screen. A small inline script cycles a random concept from `window.KLIO.cards` every 4.8 seconds, so you review while the assets load.
 2. `data.js` defines `window.KLIO` (topics, cards, questions, time column, sources, species, civilisations).
-3. `main.js` loads the assets (`assets.js`), builds the shared materials (`models.js`) and creates the `Engine`.
-4. `Engine` sets up the renderer, camera, sun, sky, post-processing and the world (`world.js`), then creates the `Game` (`game.js`), which loads or creates the save and builds the interface.
-
-The constructor of `Game` accepts optional multiplayer hooks (`mp`, `mpData`). They are `null` in this build; the branches that use them are kept so a shared-island backend can be added later.
+3. `main.js` loads the assets (`assets.js`), builds the shared materials (`models.js`) and creates the `Engine`. With `?mock=N` it generates the large continent and a `MockMP` world with N simulated clans (`mp.js`); otherwise it builds a single island.
+4. `Engine` sets up the renderer, camera, sun, sky, post-processing (including the ray tracing pass) and the world (`world.js`) step by step, refreshing the loading screen between steps, then creates the `Game` (`game.js`), which loads or creates the save and builds the interface.
 
 ## Modules
 
 | Module | Responsibility |
 |---|---|
-| `main.js` | `Engine`: renderer, OrbitControls camera, sun with a shadow camera that follows the view, birds, light motes, sound synthesis, input, floating texts, graphics tiers and adaptive quality |
-| `game.js` | `Game`: state, economy, actions on tiles, research, council, city and settlements, rivals, battles, every modal, the HUD |
-| `quiz.js` | storage wrapper, grading, card and question selection, `runSession` (a learning round), `renderQuestion` (six question types) |
+| `main.js` | `Engine`: renderer, camera, sun with a shadow camera that follows the view, graphics tiers and adaptive quality, post-processing (ray tracing, GTAO, bloom, tilt shift, grading), birds, light motes, sound, input |
+| `game.js` | `Game`: state, economy, actions on tiles, research, daily practice and ages, towns and their levels, rivals and battles, expeditions, every modal and the HUD |
+| `quiz.js` | storage wrapper, grading, card and question selection, `runSession` (a learning round with the relearning round), `renderQuestion` (nine question types), `addQuestions` for AI tasks |
 | `srs.js` | FSRS 5, card levels, weakness, weak topics, XP ranks, day streak |
-| `gen.js` | generates 12 extra cards and 47 questions from the species, time column and civilisations data |
+| `gen.js` | extra concepts and questions generated from the species, time column and civilisations data, plus odd one out and timeline tasks |
+| `ai.js` | optional AI tasks with your own key: settings window, requests to OpenRouter, Anthropic or OpenAI, validation, local cache and daily limit |
 | `chronicle.js` | the Chronicle: SVG timeline, stature line-up, time column, river maps, cards of the age |
-| `content.js` | ages (`STAGES`), buildings (`BUILD`), city stages (`CITY`), terrain yields, finds, civilisations, version history |
-| `world.js` | height field, terrain shader, water, clouds over unexplored land, instanced vegetation, particles, tile ownership and selection |
-| `models.js` | procedural buildings for every type and age, people whose look follows the species data |
-| `assets.js` | GLB, texture array and HDRI loading, triplanar PBR materials, wind in the vertex shader |
-| `map.js` | island generation: relief, a river from north to south, biomes, start points |
+| `content.js` | ages (`STAGES`), buildings (`BUILD`), town levels (`CITY_LV`), capital stages (`CITY`), terrain yields, finds, civilisations, version history |
+| `world.js` | height field and terrain shader, water and reflections, clouds over unexplored land, instanced vegetation in chunks, grass density, particles, tile ownership and selection |
+| `rt.js` | ray tracing: `rtInject` adds height map sun shadows to every material, `RTPass` does contact shadows and global illumination on the depth buffer |
+| `grass.js` | GPU grass around the camera |
+| `city.js` | town quarters: street rows, ring road, square, gardens, walls, house placement by footprint with collision tests |
+| `houses.js` | procedural houses for each age and civilisation |
+| `landmarks.js` | museum, Tower of Time, irrigation canal |
+| `models.js` | procedural buildings for every type and age, people with skeletons, shared materials, `bake` to merge static meshes |
+| `animals.js` | deer and sheep herds with shader animated legs |
+| `foliage.js` | leaf clump crowns and trunks |
+| `assets.js` | GLB, texture array and HDRI loading, triplanar PBR materials, wind and alpha coverage fixes |
+| `map.js` | island and continent generation: relief, rivers, biomes, start points |
+| `mp.js` | clan colours, the multiplayer interface without a network, the offline `MockMP` world |
+| `auth.js` | local profile; `logout` is the Reset that erases all `klio:` keys |
+| `lang.js` | edition flags (English, open source) |
 | `util.js` | seeded random numbers, value noise, hex grid maths, GLSL noise |
 
 ## State and storage
@@ -34,16 +43,24 @@ Everything lives in `localStorage` under the `klio:` prefix.
 
 | Key | Contents |
 |---|---|
-| `klio:igra` | the island state (version 3): day, age, supplies `z`, knowledge `k`, people, harvest, owned and revealed tiles, buildings and their levels, finds, settlements, army, rivals, quests, research target |
+| `klio:igra` | the game state: day, age, supplies `z`, knowledge `k`, people, owned and revealed tiles, buildings and their levels, towns and town levels, finds, army, rivals, daily practice (`pd`: days, streak, shields), the day's learning (`dl`), research target |
 | `klio:seed` | the island seed |
 | `klio:p` | one FSRS record per concept |
 | `klio:w` | weak topics (moving average of mistakes per age) |
-| `klio:prof` | profile: XP, total answers, daily counters, streak, sprint record |
-| `klio:mute` | sound off |
-| `klio:gfx` | manually chosen graphics tier |
-| `klio:gfxAuto` | tier chosen by the adaptive quality check |
+| `klio:prof` | profile: XP, total answers, daily counters, streak, records |
+| `klio:mute`, `klio:haptic`, `klio:fps30` | sound off, vibration, battery saver |
+| `klio:gfx`, `klio:gfxAuto` | manually chosen graphics tier, tier chosen by the adaptive quality check |
+| `klio:ai` | AI provider, key and model (only if you saved one) |
+| `klio:aiq1:en` | AI tasks generated so far (at most 12 per concept) |
+| `klio:aiuse` | AI requests today (limit 40) |
 
-Menu → Reset removes every `klio:` key. Menu → New game resets only the island; your learning history stays.
+Menu → Reset (tap twice) removes every `klio:` key. Menu → New game resets only the island; your learning history stays.
+
+## Daily practice and ages
+
+* `vaje()` builds a round of 12 tasks from the current age's concepts and everything due for review. The day counts if every task was answered and at least half of the first attempts were correct; only one round counts per calendar day.
+* `pdNeed()` is 2 days for the first three ages and 3 days from Homo erectus on. When the count is reached, `enterEra()` advances the age, rebuilds the town and opens the chronicle of the new age.
+* A completed day gives `2 + min(5, streak − 1)` knowledge. Every 7 days of streak add a shield (at most 2); a shield is spent automatically when exactly one day was missed.
 
 ## Learning engine
 
@@ -64,7 +81,7 @@ Menu → Reset removes every `klio:` key. Menu → New game resets only the isla
 | reinforcing | one correct first attempt in a row | 0.35 to 0.5 |
 | mastered | two in a row and stability of at least one day | 0.75 to 1 |
 
-Mastery values are multiplied by the current recall probability. The council of elders needs the average over the age's cards to reach 0.6.
+Mastery values are multiplied by the current recall probability. The council of elders (an optional exam that also opens the next age) needs the average over the age's cards to reach 0.6.
 
 ### Weakness and weak topics
 
@@ -75,7 +92,7 @@ Mastery values are multiplied by the current recall probability. The council of 
 
 `buildQueue(pool, n, { fresh, newMax })` takes due cards first (lowest recall), then up to `newMax` new cards from the current age, then mistakes, then the most forgotten cards, and interleaves them so that consecutive cards come from different ages where possible.
 
-`questionFor(id)` picks a different question kind than last time. New cards get multiple choice or true or false; mastered cards get the harder kinds (typed answer, ordering, matching, sorting).
+`questionFor(id)` picks a different question kind than last time. New cards get multiple choice or true or false; mastered cards get the harder kinds (typed answer, ordering, matching, sorting, complete the sentence, odd one out, timeline). AI tasks (if enabled) get a small extra weight so they appear regularly.
 
 ### The relearning round
 
@@ -94,38 +111,34 @@ Knowledge is multiplied by `1 + building bonus + streak (5% per day, up to 50%) 
 
 ## Economy and rules (`game.js`)
 
-* **Production per day**: every owned tile without a building yields half its terrain value (plain, forest and hills 2; meadow and mountains 1.5; coast and steppe 1), buildings add their `z`, fields get +1 on plains and +2 next to a canal, every person adds 0.4. A golden age multiplies the total by 1.25.
-* **Harvest**: `0.5 + 0.75 × first attempt accuracy + min(0.15, 0.05 × fixed mistakes)` of the production.
-* **Housing**: the sum of building `cap` × level multiplier, +2 from the Neolithic. One person is born per day while there is room.
-* **Upgrades**: level 2 costs 1.5× and level 3 costs 2.5× the base price (+2 supplies) and multiply the effect by 1.5 and 2. They need a correct answer.
-* **Council**: costs `3 + 2 × age` knowledge, asks 3 to 5 questions from the age plus one older one, and needs 80%.
-* **Golden age**: a morning round of at least 4 questions with 90% or more starts 3 days of +25% supplies and knowledge.
+* **Production per day**: owned tiles yield by terrain, buildings add their `z` multiplied by their level and halved while their concept is due for review, fields get more next to a canal, and people add a little. A golden age multiplies the total by 1.25.
+* **Harvest**: `0.6 + min(0.6, correct today / 20 × 0.6) − min(0.25, forgotten buildings × 0.05)`, at least 0.35, of the production.
+* **Golden age**: a day with at least 15 answers and 90% correct starts 3 days of +25% supplies and knowledge.
+* **Costs in knowledge**: buildings, upgrades (level 2 and 3, effect ×1.5 and ×2), new towns, town growth, warriors and the council (`3 + 2 × age`).
+* **Towns**: a new town needs at least 4 tiles of distance on the island and 7 on the large world from every other town. A town grows through five levels only if its new radius does not touch a neighbouring town. Every level adds space, supplies per day and territory.
+* **The day's learning**: after 5 correct answers in a day scouts see further, the army trains faster, claiming land returns half the price and events give the full reward.
 
 ### Rivals
 
-Three peoples start on the farthest suitable tiles. Each has an accuracy (0.58, 0.66, 0.74) and every day:
-
-* gains `accuracy × (2 + 0.25 × age)` knowledge and advances an age at `(age + 1) × 9`,
-* expands with probability `0.3 + 0.03 × age + 0.004 × knowledge`,
-* grows its army towards `3 + 2 × age`,
-* may attack (14% per day) if it borders you, is at war and is stronger than you.
-
-Battles compare `correct answers × 2 + your army × 0.6 + knowledge multiplier` with `their army × 0.6 + age × 0.5 + questions × accuracy × 1.2 (+2 at their capital)`. Taking their capital makes the people join your clan.
+Three peoples start on the farthest suitable tiles. Each has an accuracy (0.58, 0.66, 0.74) and every day gains knowledge, may advance an age, expands, grows its army and may attack if it borders you. Battles compare your correct answers (counted double), your army and your knowledge multiplier with their army, age and accuracy. Taking their capital makes the people join your clan.
 
 Points on the leaderboard: `age × 100 + mastered concepts × 12 + territory × 3 + people × 2 + army × 4 + settlements × 15`.
 
 ## Rendering
 
-* **Terrain**: a continuous height field blended from hex tiles with Gaussian weights, eight photoscanned layers in `DataArrayTexture`s, biome weights per vertex, triplanar sampling on steep slopes, macro variation, height based snow, ownership borders in the owner's colour, cloud shadows computed in the lighting chunk, and a city mask that blends trodden earth, fields and paving under the capital.
-* **Water**: reflections of the HDRI, scrolling normals, depth tint and shore foam.
+* **Terrain**: a continuous height field blended from hex tiles, ten photoscanned layers in `DataArrayTexture`s, height based blending, triplanar sampling on steep slopes, parallax, snow by height, ownership borders in the owner's colour, cloud shadows and a town mask for paving, trodden earth and fields.
+* **Ray tracing** (`rt.js`): every PBR material gets a ray march toward the sun over the island's height map, so mountains cast soft shadows with a penumbra far outside the shadow map. A post-processing pass marches screen space rays for contact shadows and, on high and ultra, gathers one bounce of indirect light at half resolution, accumulated over frames with reprojection. Water and clouds are masked out.
+* **GPU grass** (`grass.js`): an instanced mesh whose instances are placed from `gl_InstanceID` on a grid snapped to the world around the camera; a density texture (by biome and slope), the height texture and a city mask decide where it grows.
+* **Water**: planar reflections on high and ultra, flowing normals along the rivers, depth tint, caustics, foam and a wet shore.
 * **Fog of war**: two layers of clouds with a mask of revealed tiles.
-* **Vegetation**: instanced GLB trees, shrubs and rocks plus up to 46,000 grass blades, all with wind in the vertex shader.
-* **Post-processing**: GTAO (desktop on high and ultra), UnrealBloom, a NaN guard pass, tilt shift and colour grading that changes with the age.
-* **Adaptive quality**: if the first five seconds run below 26 fps, post-processing drops one tier and the choice is remembered.
+* **Vegetation**: instanced GLB trees, shrubs and rocks in chunks with distance culling, procedural leaf clump crowns for distant trees, alpha coverage that keeps foliage dense in small mipmaps.
+* **Towns**: houses are placed in rows along streets with oriented bounding box tests against streets, walls, the square and each other, sit on the lowest of 13 ground samples with a deep plinth, and static parts are merged to cut draw calls.
+* **Post-processing**: ray tracing, GTAO where ray traced GI is off, bloom, a NaN guard, tilt shift and colour grading per age.
+* **Adaptive quality**: if the first seconds run below 26 fps, the tier drops one step and the choice is remembered. Losing the WebGL context reloads the game with a lower tier.
 
 ## Interface
 
-The interface is HTML over the canvas. `body[data-era]` switches the theme: stone and bone (ages 0 to 6), bronze (7 and 8), lapis and gold (9 and 10), deep blue and gold (11 and 12). Headings use Cinzel and Forum, text uses Instrument Sans, numbers Geist Mono.
+The interface is HTML over the canvas. `body[data-era]` switches the theme: stone and bone, bronze, lapis and gold, deep blue and gold. Headings use Cinzel and Forum, text uses Instrument Sans, numbers Geist Mono. On a computer, keys 1 to 4 (or A to D) answer, Enter continues, and N, V, D, K, L, S, H, M, Z and Esc open the main screens.
 
 ## Internal identifiers
 

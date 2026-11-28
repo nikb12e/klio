@@ -1,4 +1,5 @@
-/* Klio game · helpers (random numbers, noise, hex grid) */
+/* Klio · Helpers: random numbers, noise, hex grid and text utilities. */
+import { EN } from './lang.js';
 
 export function rng(seed) {
   let a = seed >>> 0;
@@ -10,7 +11,6 @@ export function rng(seed) {
   };
 }
 
-/* 2D value noise with smooth interpolation, deterministic for a seed */
 export function makeNoise(seed) {
   const r = rng(seed);
   const P = new Uint8Array(512);
@@ -30,7 +30,6 @@ export function makeNoise(seed) {
   return { n2, fbm };
 }
 
-/* hex grid: axial (q, r), pointy side towards z */
 export const SQ3 = Math.sqrt(3);
 export const DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
 export const hexToWorld = (q, r, s = 1) => [s * SQ3 * (q + r / 2), s * 1.5 * r];
@@ -55,10 +54,9 @@ export function lev(a, b) {
   for (let i = 1; i <= m; i++) { const row = [i]; for (let j = 1; j <= n; j++) row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = row; }
   return prev[n];
 }
-export const sl = (n, a, b, c, d) => { const m = Math.abs(n) % 100; return m === 1 ? a : m === 2 ? b : (m === 3 || m === 4) ? c : d; };
+export const sl = (n, a, b, c, d) => { if (EN) return Math.abs(n) === 1 ? a : d; const m = Math.abs(n) % 100; return m === 1 ? a : m === 2 ? b : (m === 3 || m === 4) ? c : d; };
 
-/* GLSL: shared noise for all materials */
-export const GLSL_NOISE = /* glsl */`
+export const GLSL_NOISE = `
 float kh31(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float kvn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(mix(kh31(i), kh31(i + vec3(1,0,0)), f.x), mix(kh31(i + vec3(0,1,0)), kh31(i + vec3(1,1,0)), f.x), f.y),

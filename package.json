@@ -1,6 +1,6 @@
 {
   "name": "klio",
-  "version": "3.7.1",
+  "version": "3.20.0",
   "description": "Klio: an open source 3D strategy game for learning history with spaced repetition (FSRS 5).",
   "type": "module",
   "license": "MIT",

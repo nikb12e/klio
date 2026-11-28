@@ -72,9 +72,32 @@ Packed into `public/t/terrain_albedo.webp` and `public/t/terrain_normal.webp` (e
 * [`wooden_bucket_01`](https://polyhaven.com/a/wooden_bucket_01)
 * [`wooden_crate_01`](https://polyhaven.com/a/wooden_crate_01)
 
+## Added in 3.8 to 3.20 (Poly Haven, CC0)
+
+Textures (diffuse and normal maps, resized and converted to WebP):
+
+* [`beam_wall_01`](https://polyhaven.com/a/beam_wall_01)
+* [`castle_wall_slates`](https://polyhaven.com/a/castle_wall_slates)
+* [`clay_roof_tiles_02`](https://polyhaven.com/a/clay_roof_tiles_02)
+* [`medieval_wall_01`](https://polyhaven.com/a/medieval_wall_01)
+* [`patterned_clay_wall`](https://polyhaven.com/a/patterned_clay_wall)
+* [`roof_slates_02`](https://polyhaven.com/a/roof_slates_02)
+* [`rustic_stone_wall_02`](https://polyhaven.com/a/rustic_stone_wall_02)
+* [`wood_trunk_wall`](https://polyhaven.com/a/wood_trunk_wall)
+
+Models (converted to compressed GLB):
+
+* [`coast_rocks_01`](https://polyhaven.com/a/coast_rocks_01)
+* [`fir_sapling`](https://polyhaven.com/a/fir_sapling)
+* [`island_tree_01`](https://polyhaven.com/a/island_tree_01)
+* [`island_tree_03`](https://polyhaven.com/a/island_tree_03)
+* [`mountainside`](https://polyhaven.com/a/mountainside)
+* [`rock_face_01`](https://polyhaven.com/a/rock_face_01)
+
 ## Other
 
 * `public/t/leaves.webp`: leaf cutout derived from the leaves texture of [`island_tree_02`](https://polyhaven.com/a/island_tree_02) (CC0).
+* `public/t/leafclump.webp`: a leaf clump card made from `leaves.webp` for the procedural tree crowns (CC0).
 * `public/t/firbranch.webp`: a procedurally drawn fir branch card, made for this project (MIT).
 * `public/t/waternormals.webp`: the water normal map from the [three.js examples](https://github.com/mrdoob/three.js/tree/dev/examples/textures) (MIT), resized to 512 px.
 * Icons in `public/icons/`: made for this project (MIT).

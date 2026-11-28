@@ -1,19 +1,19 @@
-/* Klio · Chronicle: a visual account of an age (timeline, species stature, periods, rivers of civilisations, material of the age) */
+/* Klio · The chronicle: timeline, stature comparison, layers of time and river civilisations. */
 import { STAGES } from './content.js';
 import { esc } from './util.js';
 import { levelOf, mastery } from './quiz.js';
+import { dec } from './lang.js';
 
 const D = window.KLIO;
 const SP = Object.fromEntries(D.species.map(s => [s.id, s]));
 const ORDER = ['pro', 'ram', 'avs', 'hab', 'ere', 'hei', 'nea', 'sap'];
-/* ages without a species get a span on the timeline (years ago) */
 const STAGE_T = { kamen: [12000, 6000], kovine: [6000, 2800], pisava: [5600, 5400], civ: [5500, 2000], zgod: [5500, 60], konec: [80, 40] };
-const NOW = new Date().getFullYear();
+const NOW = 2026;
 const MARK = [[9000, 'Neolithic'], [5500, 'Writing'], [NOW - 476, '476'], [NOW - 1492, '1492'], [NOW - 1914, '1914']];
 
 const L0 = Math.log10(3e7), L1 = Math.log10(40);
 const X = (y, W, p) => p + (L0 - Math.log10(Math.max(40, y))) / (L0 - L1) * (W - p * 2);
-const yr = y => y >= 1e6 ? `${y / 1e6} million` : y >= 1000 ? `${Math.round(y / 1000)} thousand` : `${y}`;
+const yr = y => y >= 1e6 ? `${dec(y / 1e6)} million` : y >= 1000 ? `${Math.round(y / 1000)} thousand` : `${y}`;
 
 function stageSpecies(k) { const s = STAGES[k]; return s && s.sp && (s.id === s.sp || ['predniki', 'avs', 'hab', 'ere', 'hei', 'nea', 'sap'].includes(s.id)) ? s.sp : null; }
 function stageRange(k) {
@@ -23,11 +23,10 @@ function stageRange(k) {
   const sp = SP[s.sp]; return sp ? [sp.t[0], Math.max(60, sp.t[1])] : null;
 }
 
-/* logarithmic timeline: who lived when and where your clan is now */
 export function timelineSVG(k, max) {
   const W = 360, p = 14, rowH = 15, top = 26, rows = ORDER.length, H = top + rows * rowH + 34;
   const cur = stageRange(k), curSp = stageSpecies(k);
-  const ticks = [[1e7, '10 M'], [1e6, '1 M'], [1e5, '100 k'], [1e4, '10 k'], [1e3, '1000'], [100, '100 yrs']];
+  const ticks = [[1e7, '10 M'], [1e6, '1 M'], [1e5, '100 k'], [1e4, '10 k'], [1e3, '1000'], [100, '100 years']];
   let s = `<svg class="tl" viewBox="0 0 ${W} ${H}" role="img" aria-label="Timeline">`;
   s += `<defs><linearGradient id="tlg" x1="0" x2="1"><stop offset="0" stop-color="#d4a542"/><stop offset="1" stop-color="#f6dc96"/></linearGradient></defs>`;
   ticks.forEach(([y, l]) => { const x = X(y, W, p); s += `<line x1="${x}" x2="${x}" y1="${top - 8}" y2="${H - 22}" class="tl__tick"/><text x="${x}" y="${H - 8}" class="tl__tx" text-anchor="middle">${l}</text>`; });
@@ -47,7 +46,6 @@ export function timelineSVG(k, max) {
   return s;
 }
 
-/* a figure from species parameters: height, lean, leg and arm length, width, walking on all fours */
 function figure(g, x, base, k, on, lock) {
   const h = g.h * k, lean = (g.lean || 0) * Math.PI / 180, leg = h * (g.leg || .47), w = (g.w || 4.2) * k * 1.3;
   const cls = `fig${on ? ' is-on' : ''}${lock ? ' is-lock' : ''}`;
@@ -61,11 +59,10 @@ function figure(g, x, base, k, on, lock) {
   const arm = h * (g.arm || .4), hand = [sh[0] + Math.sin(lean * .4) * arm * .5 + 1.5, sh[1] + arm * .9];
   return `<g class="${cls}"><path d="M${hip[0] - w * .25} ${hip[1]} L${hip[0] - w * .55} ${base} M${hip[0] + w * .25} ${hip[1]} L${hip[0] + w * .7} ${base}" stroke-width="${w * .9}"/><path d="M${hip[0]} ${hip[1]} L${sh[0]} ${sh[1]}" stroke-width="${w * 1.6}"/><path d="M${sh[0]} ${sh[1] + 1} Q${(sh[0] + hand[0]) / 2 + 3} ${(sh[1] + hand[1]) / 2} ${hand[0]} ${hand[1]}" stroke-width="${w * .7}"/><circle cx="${head[0]}" cy="${head[1]}" r="${hr}"/></g>`;
 }
-/* march of the species: stature and posture from Proconsul to modern humans */
 export function lineupSVG(k, max) {
   const W = 360, H = 160, base = 116, kk = 1.05, n = ORDER.length, step = (W - 30) / n;
   const curSp = stageSpecies(k);
-  let s = `<svg class="lu" viewBox="0 0 ${W} ${H}" role="img" aria-label="Comparison of stature"><line x1="6" x2="${W - 6}" y1="${base}" y2="${base}" class="lu__g"/>`;
+  let s = `<svg class="lu" viewBox="0 0 ${W} ${H}" role="img" aria-label="Stature comparison"><line x1="6" x2="${W - 6}" y1="${base}" y2="${base}" class="lu__g"/>`;
   ORDER.forEach((id, i) => {
     const sp = SP[id]; if (!sp) return;
     const x = 22 + i * step + step / 2 - 6, seen = STAGES.findIndex(x2 => x2.sp === id) <= max;
@@ -76,7 +73,6 @@ export function lineupSVG(k, max) {
   return s + '</svg>';
 }
 
-/* periods of prehistory and history as layers, newest on top */
 function columnHTML(k) {
   const id = STAGES[k] && STAGES[k].id;
   const hot = { kamen: ['mlajsa', 'starejsa', 'mkd', 'skd'], kovine: ['bakrena', 'bronasta', 'zelezna'], pisava: ['pisava'], civ: ['stari'], zgod: ['stari', 'srednji', 'novi', 'moderna'], konec: ['moderna'] }[id] || [];
@@ -89,7 +85,7 @@ function columnHTML(k) {
 function civsHTML() {
   return `<div class="civmaps">${D.civs.map(c => `<div class="civmap"><svg viewBox="0 0 110 150">${(c.r || []).map(d => `<path d="${d}" class="civmap__r"/>`).join('')}${(c.c || []).map(d => `<path d="${d}" class="civmap__c"/>`).join('')}</svg><b>${esc(c.name)}</b><span>${esc(c.river)}</span></div>`).join('')}</div>`;
 }
-const LV = { new: 'new', learn: 'learning', young: 'reinforcing', mature: 'mastered' };
+const LV = { new: 'new', learn: 'learning', young: 'reinforcing', mature: 'known' };
 function cardsHTML(stg) {
   const cs = stg.cards.map(id => D.cards.find(c => c.id === id)).filter(Boolean);
   return `<div class="kc">${cs.map(c => { const lv = levelOf(c.id); return `<div class="kc__i is-${lv}"><div><b>${esc(c.q)}</b><p>${esc(c.a)}</p></div><em>${LV[lv]}</em></div>`; }).join('')}</div>`;
@@ -100,7 +96,6 @@ function speciesFacts(stg) {
   return list.map(s => `<div class="spf"><div class="spf__h"><b>${esc(s.name)}</b><em>${esc(s.tl || '')}</em></div><dl>${s.facts.map(f => `<div><dt>${esc(f[0])}</dt><dd>${esc(f[1])}</dd></div>`).join('')}</dl></div>`).join('');
 }
 
-/* the full chronicle of age k; max is the highest unlocked age */
 export function chronicleHTML(k, max, o = {}) {
   const stg = STAGES[k], m = Math.round(mastery(stg.cards) * 100);
   const tabs = STAGES.map((s, i) => `<button class="kt${i === k ? ' is-on' : ''}${i > max ? ' is-lock' : ''}" data-st="${i}" ${i > max ? 'disabled' : ''}><span>${i + 1}</span>${i <= max ? esc(s.name) : '?'}</button>`).join('');

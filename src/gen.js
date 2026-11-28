@@ -1,5 +1,4 @@
-/* Klio · extra practice material built only from the notes data (species, periods, rivers of civilisations).
-   Adds cards and questions: identify a species by a trait, order species in time, order periods, match a civilisation with its river. */
+/* Klio · Generated questions built from the structured data in the notes (species, periods, rivers). */
 import { STAGES } from './content.js';
 
 const D = window.KLIO;
@@ -14,12 +13,11 @@ const toStage = (sid, cid) => { const s = STAGES.find(x => x.id === sid); if (s 
 const card = (id, q, a, t) => { if (!D.cards.some(c => c.id === id)) D.cards.push({ id, t, q, a, gen: true }); };
 const low = s => s.charAt(0).toLowerCase() + s.slice(1);
 
-/* 1. identify a species by a trait from the notes */
 for (const s of SP) {
   const fs = (s.facts || []).filter(f => !/^(time|named)/i.test(f[0]));
   if (fs.length < 2) continue;
   const id = 'g-kdo-' + s.id;
-  card(id, `How do you recognise ${s.name}?`, `${s.name}: ${fs.map(f => `${low(f[0])}: ${f[1]}`).join('; ')}.`, 'clovek');
+  card(id, `How do you recognise ${s.name}?`, `${s.name}: ${fs.map(f => `${low(f[0])} ${f[1]}`).join('; ')}.`, 'clovek');
   let made = 0;
   for (const f of fs) {
     if (made >= 3) break;
@@ -27,10 +25,9 @@ for (const s of SP) {
     if (same.length) continue;
     const wrong = mix(SP.filter(o => o.id !== s.id).map(o => o.name)).slice(0, 3);
     if (wrong.length < 3) continue;
-    Q({ k: 'mc', c: id, q: `Which species fits this description? ${f[0]}: ${f[1]}.`, right: s.name, wrong, ex: `${s.name}: ${low(f[0])}: ${f[1]}.` });
+    Q({ k: 'mc', c: id, q: `Which species fits this description? ${low(f[0])}: ${f[1]}.`, right: s.name, wrong, ex: `${s.name}: ${low(f[0])} ${f[1]}.` });
     made++;
   }
-  /* a statement that is true of a different species */
   for (const f of fs) {
     const o = SP.find(x => x.id !== s.id && (x.facts || []).some(g => g[0] === f[0] && g[1] !== f[1]));
     if (!o) continue;
@@ -41,7 +38,6 @@ for (const s of SP) {
   toStage(SP_STAGE[s.id], id);
 }
 
-/* 2. species on the timeline */
 const timed = SP.filter(s => Array.isArray(s.t)).sort((a, b) => b.t[0] - a.t[0]);
 if (timed.length >= 4) {
   const id = 'g-cas-vrste';
@@ -58,7 +54,6 @@ if (timed.length >= 4) {
   toStage('sap', id);
 }
 
-/* 3. periods of prehistory and history in order */
 const col = (D.column || []).filter(c => c.id).slice().reverse();
 const pre = col.filter(c => c.era === 'p'), his = col.filter(c => c.era === 'z');
 if (pre.length >= 3) {
@@ -77,7 +72,6 @@ if (his.length >= 3) {
   toStage('zgod', id);
 }
 
-/* 4. civilisations and their rivers */
 const civs = (D.civs || []).filter(c => c.name && c.river);
 if (civs.length >= 3) {
   const id = 'g-reke';
@@ -85,6 +79,69 @@ if (civs.length >= 3) {
   Q({ k: 'mat', c: id, q: 'Match each civilisation with the river it arose along.', pairs: civs.map(c => [c.name, c.river]) });
   for (const c of civs) Q({ k: 'mc', c: id, q: `Where did the civilisation of ${c.name} arise?`, right: c.river, wrong: civs.filter(x => x !== c).map(x => x.river).slice(0, 3) });
   toStage('civ', id);
+}
+
+const reEsc = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const wordRe = w => new RegExp(`(^|[^\\p{L}\\d])(${reEsc(w)})(?=$|[^\\p{L}\\d])`, 'iu');
+const cardOf = id => D.cards.find(c => c.id === id);
+const base = D.questions.slice();
+
+const topicOf = id => (cardOf(id) || {}).t;
+const inpTerms = base.filter(q => q.k === 'inp').map(q => ({ t: q.num ? q.accept[0] : (q.show || q.accept[0]), num: !!q.num, c: q.c, tp: topicOf(q.c) }));
+const gapSeen = new Set();
+for (const q of base) {
+  if (q.k !== 'mc' && q.k !== 'inp') continue;
+  const c = cardOf(q.c); if (!c || !c.a) continue;
+  const term = q.k === 'mc' ? q.right : (q.num ? q.accept[0] : (q.show || q.accept[0]));
+  if (!term || term.length < 3 || term.split(/\s+/).length > 4 || gapSeen.has(q.c + '|' + term.toLowerCase())) continue;
+  const m = c.a.match(wordRe(term)); if (!m || wordRe(term).test(c.q)) continue;
+  if (c.a.toLowerCase().split(term.toLowerCase()).length > 2) continue;
+  let wrong = q.k === 'mc' ? q.wrong.slice() : mix(inpTerms.filter(x => x.num === !!q.num && x.t !== term && x.c !== q.c && (q.num || x.tp === topicOf(q.c))).map(x => x.t));
+  wrong = [...new Set(wrong)].filter(w => w.toLowerCase() !== term.toLowerCase() && !wordRe(w).test(c.a)).slice(0, 3);
+  if (wrong.length < 2) continue;
+  gapSeen.add(q.c + '|' + term.toLowerCase());
+  const at = m.index + m[1].length, pre = c.a.slice(0, at), post = c.a.slice(at + m[2].length);
+  if ((pre + post).replace(/[^\p{L}\d]/gu, '').length < 12) continue;
+  Q({ k: 'gap', c: q.c, q: c.q, pre, post, right: q.k === 'mc' ? q.right : m[2], wrong, ex: c.a });
+}
+
+for (const q of base.filter(x => x.k === 'srt')) {
+  const bins = Object.entries(q.bins);
+  for (const [b, xs] of bins) {
+    if (xs.length < 2) continue;
+    const other = bins.filter(([o, ys]) => o !== b && ys.length);
+    if (!other.length) continue;
+    const [ob, ys] = other[(rnd() * other.length) | 0], odd = ys[(rnd() * ys.length) | 0];
+    Q({ k: 'odd', c: q.c, q: `Spot the odd one out: what does not belong in the group ${b}?`, right: odd, wrong: xs.slice(0, 3), ex: `${odd[0].toUpperCase() + odd.slice(1)} belongs in the group ${ob}. ${b}: ${xs.join(', ')}.` });
+  }
+}
+for (const q of base.filter(x => x.k === 'mat' && x.pairs.length >= 3)) {
+  const ps = mix(q.pairs).slice(0, 4), w = (rnd() * ps.length) | 0, alt = ps.filter((_, i) => i !== w).map(p => p[1]).find(r => r !== ps[w][1]);
+  if (!alt) continue;
+  const fake = `${ps[w][0]}: ${alt}`;
+  Q({ k: 'odd', c: q.c, q: 'Spot the odd one out: which pair is wrong?', right: fake, wrong: ps.filter((_, i) => i !== w).map(p => `${p[0]}: ${p[1]}`), ex: `The correct one is ${ps[w][0]}: ${ps[w][1]}.` });
+}
+for (const s of SP) {
+  const fs = (s.facts || []).filter(f => !/^(time|named)/i.test(f[0]));
+  if (fs.length < 3) continue;
+  for (const f of fs) {
+    const o = SP.find(x => x.id !== s.id && (x.facts || []).some(g => g[0] === f[0] && g[1] !== f[1])); if (!o) continue;
+    const of = o.facts.find(g => g[0] === f[0]);
+    if (fs.some(g => g[1] === of[1])) continue;
+    Q({ k: 'odd', c: 'g-kdo-' + s.id, q: `Spot the odd one out: what does not apply to the species ${s.name}?`, right: `${of[0]}: ${of[1]}`, wrong: fs.filter(g => g !== f).slice(0, 3).map(g => `${g[0]}: ${g[1]}`), ex: `That is true of ${o.name}. ${s.name}: ${low(f[0])}: ${f[1]}.` });
+    break;
+  }
+}
+
+const LBL = {};
+SP.forEach(s => { if (s.tl) LBL[s.name] = s.tl; });
+(D.column || []).forEach(c => { if (c.name && c.span) LBL[c.name] = c.span; });
+for (const q of D.questions.filter(x => x.k === 'ord' && x.items.length >= 4)) {
+  const hide = [...new Set([1 + ((rnd() * (q.items.length - 2)) | 0), q.items.length - 1 - ((rnd() * 2) | 0)])].slice(0, 2);
+  for (const h of hide) {
+    const item = q.items[h], rest = q.items.filter((_, i) => i !== h);
+    Q({ k: 'line', c: q.c, q: `Where on the timeline does this belong: ${item}?`, item, items: rest, at: h, marks: rest.map(x => LBL[x] || ''), ex: q.items.map((x, i) => `${i + 1}. ${x}${LBL[x] ? ` (${LBL[x]})` : ''}`).join(', ') + '.' });
+  }
 }
 
 export const GEN_COUNT = n;

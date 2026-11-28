@@ -1,20 +1,27 @@
-/* Klio game · all six question types, learning sessions and FSRS 5 spaced repetition */
+/* Klio · Questions and practice sessions: nine question types, relearning round and FSRS scheduling. */
 import './gen.js';
 import { esc, shuffle, norm, lev } from './util.js';
 import { STAGES } from './content.js';
 import * as F from './srs.js';
+import { dec } from './lang.js';
 
 const D = window.KLIO;
 export const cardBy = Object.fromEntries(D.cards.map(c => [c.id, c]));
 const qByCard = {}; D.questions.forEach(q => (qByCard[q.c] = qByCard[q.c] || []).push(q));
+const hsh = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+export function addQuestions(list) {
+  let n = 0;
+  for (const q of list || []) { if (!q || !cardBy[q.c] || !q.q) continue; const id = 'ai' + hsh(q.c + q.q), arr = qByCard[q.c] = qByCard[q.c] || [];
+    if (arr.some(x => x.id === id)) continue; arr.push({ ...q, id, ai: true }); n++; }
+  return n;
+}
 export const STAGE_OF = {};
 STAGES.forEach((s, k) => s.cards.forEach(id => { if (STAGE_OF[id] == null) STAGE_OF[id] = k; }));
 
-/* storage: localStorage keys prefixed with klio: */
 const SYNC = new Set(['p', 'igra', 'q', 'mute', 'w', 'prof']);
 const store = {
   get(k, d) { try { const v = localStorage.getItem('klio:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('klio:' + k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } if (window.__klioSync && SYNC.has(k)) window.__klioSync(); },
+  set(k, v) { try { localStorage.setItem('klio:' + k, JSON.stringify(v)); } catch (e) {  } if (window.__klioSync && SYNC.has(k)) window.__klioSync(); },
 };
 export { store };
 
@@ -25,9 +32,8 @@ export const reload = () => { P = store.get('p', {}); WK = store.get('w', {}); P
 export const st = id => F.migrate(P[id]);
 export const profile = () => PROF;
 export const topicWeak = () => WK;
-const HARD = new Set(['inp', 'ord', 'mat', 'srt']);
+const HARD = new Set(['inp', 'ord', 'mat', 'srt', 'line']);
 
-/* grades one card; returns data for the reward */
 export function grade(id, res, o = {}) {
   P = store.get('p', P);
   const c = st(id), lvl0 = F.level(c), due0 = F.isDue(c);
@@ -38,7 +44,6 @@ export function grade(id, res, o = {}) {
   if (o.first !== false) { const sk = STAGE_OF[id]; F.topicUpdate(WK, 's' + (sk ?? 'x'), res < 1); store.set('w', WK); }
   return { g, card: n, was: lvl0, due0, now: F.level(n) };
 }
-/* profile: XP, streak, daily goal */
 export function award(xp, correct, n = 1) {
   const d = F.touchDay(PROF);
   PROF.xp += xp; PROF.total += n; PROF.correct += correct; d.n += n; d.c += correct; d.x += xp;
@@ -61,7 +66,6 @@ export function weakTopics(maxStage, k = 3) {
 }
 export const avgR = ids => { const xs = ids.map(st).filter(c => c.reps); return xs.length ? xs.reduce((a, c) => a + F.R(c), 0) / xs.length : 0; };
 
-/* picks the cards for a round: due first, then new ones from the current age, mistakes, then the most forgotten */
 export function buildQueue(pool, n, o = {}) {
   const now = Date.now(), fresh = o.fresh || [], used = new Set(), out = [];
   const take = (arr, k) => { for (const id of arr) { if (out.length >= n || k <= 0) break; if (used.has(id) || !qByCard[id]) continue; used.add(id); out.push(id); k--; } };
@@ -79,14 +83,12 @@ export function buildQueue(pool, n, o = {}) {
   take(shuffle(pool.slice()), n);
   return o.keepOrder ? out : interleave(out);
 }
-/* shuffles, keeping consecutive cards from different ages where possible */
 function interleave(ids) {
   const a = shuffle(ids.slice());
   for (let i = 1; i < a.length; i++) if (STAGE_OF[a[i]] === STAGE_OF[a[i - 1]]) { const j = a.findIndex((x, k) => k > i && STAGE_OF[x] !== STAGE_OF[a[i - 1]]); if (j > 0) [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
 
-/* picks a question for a card: a different kind than last time, mature cards get harder kinds */
 const lastKind = {};
 export function questionFor(id, o = {}) {
   const qs = (qByCard[id] || []).filter(x => !o.kinds || o.kinds.includes(x.k)); if (!qs.length) return null;
@@ -94,8 +96,10 @@ export function questionFor(id, o = {}) {
   const scored = qs.map(q => {
     let w = Math.random() * 2;
     if (q.id === prev) w -= 6;
+    if (q.ai) w += 1.1;
     if (o.redo && q.id === o.avoid) w -= 8;
     if (lv === 'new' && (q.k === 'mc' || q.k === 'tf')) w += 2;
+    if (lv !== 'new' && (q.k === 'gap' || q.k === 'odd' || q.k === 'line')) w += 1.2;
     if ((lv === 'young' || lv === 'mature') && HARD.has(q.k)) w += 2.5;
     if (lv === 'mature' && q.k === 'tf') w -= 1;
     return { q, w };
@@ -109,8 +113,6 @@ export function pickQuestion(cardIds, avoid = []) {
 }
 export const hasQ = id => !!qByCard[id];
 
-/* ---------- learning session: a round of questions with a relearning round for mistakes ----------
-   cfg: { ids, title, kicker, mult, relearn, maxRedo, sfx(res), onDone } returns a summary */
 export function runSession(box, cfg) {
   return new Promise(resolve => {
     const queue = cfg.ids.map(id => ({ id, redo: 0 }));
@@ -119,9 +121,13 @@ export function runSession(box, cfg) {
     const mult = cfg.mult || 1;
     box.innerHTML = `<div class="ss">
       <div class="ss__top"><div class="ss__t"><span class="kick">${esc(cfg.kicker || 'Learning')}</span><b>${esc(cfg.title || 'Round of questions')}</b></div>
-        <div class="ss__stats"><span class="ss__combo" hidden></span><span class="ss__gain">${ICON_K}<b>0</b></span><button class="ss__x" aria-label="Quit practice" title="Quit practice"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
+        <div class="ss__stats"><span class="ss__combo" hidden></span><span class="ss__gain">${ICON_K}<b>0</b></span><button class="ss__x" aria-label="Close practice" title="Close practice"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
       <div class="ss__bar"><i></i></div>
       <div class="qz"></div></div>`;
+    if (cfg.lives) { const h = document.createElement('span'); h.className = 'ss__lives'; box.querySelector('.ss__stats').prepend(h); }
+    S.lives = cfg.lives || 0;
+    const drawLives = () => { const h = box.querySelector('.ss__lives'); if (h) h.innerHTML = Array.from({ length: cfg.lives }, (_, i) => `<i class="${i < S.lives ? 'is-on' : ''}"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg></i>`).join(''); };
+    drawLives();
     const bar = box.querySelector('.ss__bar i'), gainEl = box.querySelector('.ss__gain b'), comboEl = box.querySelector('.ss__combo'), qzEl = box.querySelector('.qz');
     const upd = () => {
       const done = S.n, all = done + queue.length;
@@ -145,7 +151,7 @@ export function runSession(box, cfg) {
       if (!q) { if (cfg.sprint && !queue.length) { finish(); return; } step(); return; }
       it.qid = q.id;
       const c0 = st(it.id), lv0 = F.level(c0);
-      const tag = it.redo ? 'Relearning' : lv0 === 'new' ? 'New' : F.isDue(c0) ? 'Review' : F.isWeak(c0) ? 'Weak spot' : '';
+      const tag = it.redo ? 'Relearning' : lv0 === 'new' ? 'New material' : F.isDue(c0) ? 'Review' : F.isWeak(c0) ? 'Weak spot' : '';
       const kicker = cfg.sprint ? `Question ${S.n + 1}` : `${S.n + 1} of ${S.n + 1 + queue.length}`;
       const r = await renderQuestion(qzEl, q, {
         kicker, tag, okText: cfg.okText, auto: !!cfg.sprint,
@@ -159,10 +165,12 @@ export function runSession(box, cfg) {
             else { S.fixed++; bump('f'); gain = 1; xp = 6; lines.push('Mistake fixed. This is exactly what pays off most.'); }
             if (gr.was !== 'mature' && gr.now === 'mature') { S.ups.push(it.id); bump('u'); lines.push('This concept is now mastered.'); }
           } else {
+            if (cfg.lives && first && r.res < 1) { S.lives--; drawLives(); if (S.lives <= 0) { S.out = true; lines.push('Out of lives. The challenge is over.'); queue.length = 0; } }
             S.combo = 0; xp = r.res ? 5 : 2;
             if (r.res && first) gain = .5;
             if (first) S.missed.push(it.id);
-            if (cfg.relearn !== false && it.redo < (cfg.maxRedo ?? 3)) {
+            if (S.out) {  }
+            else if (cfg.relearn !== false && it.redo < (cfg.maxRedo ?? 3)) {
               queue.splice(Math.min(2, queue.length), 0, { id: it.id, redo: it.redo + 1, qid: q.id });
               lines.push(queue.length > 1 ? 'This concept comes back in two questions, with a different question.' : 'This concept comes back right away, with a different question.');
             } else lines.push(`Next review in ${F.human(gr.card.due - Date.now())}.`);
@@ -183,10 +191,11 @@ export function runSession(box, cfg) {
   });
 }
 export const ICON_K = '<svg class="ic ic--k" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.6 6.1 6.4.6-4.9 4.3 1.5 6.4L12 16.6l-5.6 3.3 1.5-6.4L3 9.2l6.4-.6z"/></svg>';
-export const fmt = v => (Math.round(v * 10) / 10).toString();
+export const fmt = v => dec(Math.round(v * 10) / 10);
 
 export const answerText = q => {
-  if (q.k === 'mc') return q.right;
+  if (q.k === 'mc' || q.k === 'odd' || q.k === 'gap') return q.right;
+  if (q.k === 'line') return `${q.item}: ${q.at + 1}. place on the timeline`;
   if (q.k === 'tf') return q.truth ? 'True.' : 'False.';
   if (q.k === 'inp') return q.show || q.accept[0];
   if (q.k === 'ord') return q.items.map((x, i) => `${i + 1}. ${x}`).join(', ');
@@ -195,7 +204,6 @@ export const answerText = q => {
   return '';
 };
 
-/* renders a question into a container; returns a promise with the result */
 export function renderQuestion(el, q, opts = {}) {
   return new Promise(done => {
     const $ = s => el.querySelector(s), $$ = s => [...el.querySelectorAll(s)];
@@ -205,9 +213,24 @@ export function renderQuestion(el, q, opts = {}) {
       <h3 class="qz__q">${esc(q.q)}</h3>
       <div class="qz__body"></div>
       <div class="qz__fb" hidden></div>
-      <div class="qz__foot"><button class="gbtn gbtn--gold" id="qz-go" disabled>${opts.exam ? 'Confirm' : 'Check'}</button></div>`;
+      <div class="qz__foot"><button class="gbtn gbtn--gold" id="qz-go" disabled>${opts.exam ? 'Confirm' : 'Check'}</button><span class="qz__keys">${[q.k === 'line' ? 'Keys 1 to 9 pick a slot' : ['mc', 'tf', 'odd', 'gap'].includes(q.k) ? 'Keys 1 to 4 pick an answer' : '', 'Enter confirms'].filter(Boolean).join(', ')}</span></div>`;
     const body = $('.qz__body'), go = $('#qz-go');
     let ready = () => false, submit = () => ({ res: 0 }), lock = () => {};
+    const qid = String(Math.random()); el.dataset.qid = qid;
+    const onKey = e => {
+      if (!el.isConnected || el.dataset.qid !== qid) { removeEventListener('keydown', onKey); return; }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const typing = e.target && /INPUT|TEXTAREA/.test(e.target.tagName);
+      if (typing && !(e.key === 'Enter' && go.textContent === 'Continue')) return;
+      const k = e.key.toLowerCase();
+      if (!typing) {
+        if (q.k === 'line' && /^[1-9]$/.test(k)) { const gs = $$('.ln__gap:not([disabled])'); if (gs[+k - 1]) { e.preventDefault(); gs[+k - 1].click(); } return; }
+        const i = /^[1-4]$/.test(k) ? +k - 1 : 'abcd'.indexOf(k), os = $$('.qz__opt:not([disabled])');
+        if (i >= 0 && os[i]) { e.preventDefault(); os[i].click(); return; }
+      }
+      if ((e.key === 'Enter' || e.key === ' ') && !go.disabled) { e.preventDefault(); go.click(); }
+    };
+    addEventListener('keydown', onKey);
     const refresh = () => { go.disabled = !ready(); };
     const t0 = performance.now();
     const finish = r => {
@@ -219,7 +242,7 @@ export function renderQuestion(el, q, opts = {}) {
       const cls = r.res === 1 ? 'ok' : r.res ? 'half' : 'no';
       const head = r.res === 1 ? (opts.okText || 'Correct') : r.res ? 'Partly correct' : 'Not correct';
       fb.className = 'qz__fb is-' + cls;
-      fb.innerHTML = `<b>${head}</b>${r.res !== 1 ? `<p><span>Correct answer:</span> ${esc(answerText(q))}</p>` : ''}${q.ex ? `<p>${esc(q.ex)}</p>` : ''}${card && r.res !== 1 ? `<p class="qz__note"><span>From the notes:</span> ${esc(card.a)}</p>` : ''}${extra}`;
+      fb.innerHTML = `<b>${head}</b>${r.res !== 1 ? `<p><span>Correct:</span> ${esc(answerText(q))}</p>` : ''}${q.ex ? `<p>${esc(q.ex)}</p>` : ''}${card && r.res !== 1 ? `<p class="qz__note"><span>From the notes:</span> ${esc(card.a)}</p>` : ''}${extra}`;
       go.textContent = 'Continue'; go.disabled = false;
       go.onclick = () => done(r);
       if (opts.auto) setTimeout(() => done(r), r.res === 1 ? 500 : 1500);
@@ -227,14 +250,32 @@ export function renderQuestion(el, q, opts = {}) {
     };
     go.onclick = () => { if (!ready()) return; const r = submit(); finish(r); };
 
-    if (q.k === 'mc' || q.k === 'tf') {
-      const opts2 = q.k === 'mc' ? shuffle([q.right, ...q.wrong]) : ['True', 'False'];
-      const good = q.k === 'mc' ? q.right : (q.truth ? 'True' : 'False');
-      body.innerHTML = `<div class="qz__opts${q.k === 'tf' ? ' is-tf' : ''}">${opts2.map((o, i) => `<button class="qz__opt" data-o="${esc(o)}">${q.k === 'mc' ? `<i>${'ABCD'[i]}</i>` : ''}<span>${esc(o)}</span></button>`).join('')}</div>`;
+    if (q.k === 'mc' || q.k === 'tf' || q.k === 'odd' || q.k === 'gap') {
+      const tf = q.k === 'tf', opts2 = tf ? ['True', 'False'] : shuffle([q.right, ...q.wrong]);
+      const good = tf ? (q.truth ? 'True' : 'False') : q.right;
+      const lead = q.k === 'gap' ? `<p class="qz__gapt"><span class="kick">Complete the answer from the notes</span>${esc(q.pre)}<b class="qz__gap">&nbsp;</b>${esc(q.post)}</p>` : q.k === 'odd' ? '<p class="qz__hint qz__hint--top">Three options belong together, one does not. Tap the odd one out.</p>' : '';
+      body.innerHTML = `${lead}<div class="qz__opts${tf ? ' is-tf' : ''}${q.k === 'odd' ? ' is-odd' : ''}">${opts2.map((o, i) => `<button class="qz__opt" data-o="${esc(o)}">${!tf ? `<i>${'ABCD'[i]}</i>` : ''}<span>${esc(o)}</span></button>`).join('')}</div>`;
       let pick = null;
       $$('.qz__opt').forEach(b => b.onclick = () => { if (go.textContent === 'Continue') return; pick = b.dataset.o; $$('.qz__opt').forEach(x => x.classList.toggle('is-sel', x === b)); refresh(); if (!opts.exam) { const r = submit(); finish(r); } });
       ready = () => pick != null;
-      submit = () => { const res = pick === good ? 1 : 0; lock = show => { $$('.qz__opt').forEach(x => { x.disabled = true; if (show) { if (x.dataset.o === good) x.classList.add('is-ok'); else if (x.dataset.o === pick) x.classList.add('is-no'); } }); }; return { res, given: pick }; };
+      submit = () => { const res = pick === good ? 1 : 0; lock = show => { $$('.qz__opt').forEach(x => { x.disabled = true; if (show) { if (x.dataset.o === good) x.classList.add('is-ok'); else if (x.dataset.o === pick) x.classList.add('is-no'); } });
+        const gp = $('.qz__gap'); if (gp && show) { gp.textContent = good; gp.classList.add(res ? 'is-ok' : 'is-fix'); } }; return { res, given: pick }; };
+    } else if (q.k === 'line') {
+      let pick = null;
+      const draw = () => {
+        const rows = []; for (let g = 0; g <= q.items.length; g++) {
+          rows.push(`<button class="ln__gap${pick === g ? ' is-sel' : ''}" data-g="${g}"><i></i><span>${pick === g ? esc(q.item) : 'here'}</span></button>`);
+          if (g < q.items.length) rows.push(`<div class="ln__it"><i></i><b>${esc(q.items[g])}</b>${q.marks && q.marks[g] ? `<em>${esc(q.marks[g])}</em>` : ''}</div>`);
+        }
+        body.innerHTML = `<div class="ln__card"><span class="kick">Put it on the timeline</span><b>${esc(q.item)}</b></div><div class="ln"><span class="ln__end">older</span>${rows.join('')}<span class="ln__end">newer</span></div>`;
+        refresh();
+      };
+      body.onclick = e => { const b = e.target.closest('.ln__gap'); if (!b || b.disabled) return; pick = +b.dataset.g; draw(); };
+      draw();
+      ready = () => pick != null;
+      submit = () => { const res = pick === q.at ? 1 : 0;
+        lock = show => { $$('.ln__gap').forEach(b => { b.disabled = true; if (!show) return; const g = +b.dataset.g; if (g === q.at) { b.classList.add('is-ok'); b.querySelector('span').textContent = q.item; } else if (g === pick) b.classList.add('is-no'); }); };
+        return { res, given: String(pick) }; };
     } else if (q.k === 'inp') {
       body.innerHTML = `<input class="qz__in" id="qz-in" type="text" inputmode="${q.num ? 'numeric' : 'text'}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${q.num ? 'Type the year' : 'Type your answer'}">`;
       const f = $('#qz-in'); f.oninput = refresh; setTimeout(() => f.focus({ preventScroll: true }), 250);

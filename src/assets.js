@@ -1,17 +1,18 @@
-/* Klio game · loading photoscanned assets (Poly Haven, CC0) and PBR materials */
+/* Klio · Asset loading: Poly Haven models and textures, the sky, wind and triplanar materials. */
 import * as THREE from 'three';
+import { rtInject } from './rt.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLSL_NOISE } from './util.js';
 
 export const A = { tex: {}, models: {}, hdr: null, arrays: {} };
-export const U = { time: { value: 0 }, sunDir: { value: new THREE.Vector3(.5, .8, .3).normalize() }, wind: { value: 1 } };
+export const U = { time: { value: 0 }, sunDir: { value: new THREE.Vector3(.5, .8, .3).normalize() }, wind: { value: 1 }, hTex: { value: null }, hE: { value: 30 }, fogCol: { value: new THREE.Color(0xb8c6d4) }, fogD: { value: .011 } };
 
-const MODELS = ['island_tree_02', 'quiver_tree_02', 'shrub_02', 'shrub_03', 'shrub_04', 'fern_02', 'rock_07', 'rock_09', 'stone_01', 'rock_moss_set_01', 'namaqualand_boulder_02',
+const MODELS = ['island_tree_02', 'island_tree_01', 'island_tree_03', 'mountainside', 'rock_face_01', 'coast_rocks_01', 'quiver_tree_02', 'shrub_02', 'shrub_03', 'shrub_04', 'fern_02', 'rock_07', 'rock_09', 'stone_01', 'rock_moss_set_01', 'namaqualand_boulder_02',
   'dead_tree_trunk_02', 'tree_stump_01', 'dry_branches_medium_01', 'stone_fire_pit', 'wooden_bucket_01', 'wicker_basket_01', 'wicker_basket_02', 'antique_ceramic_vase_01', 'ceramic_pot',
   'jug_01', 'brass_pot_01', 'wooden_crate_01', 'wooden_barrels_01', 'wooden_bowl_01', 'carved_wooden_plate', 'planter_pot_clay', 'wooden_axe'];
-const BTEX = ['thatch_roof_angled', 'reed_roof_04', 'clay_plaster', 'patterned_clay_plaster', 'large_sandstone_blocks', 'sandstone_blocks_05', 'medieval_red_brick', 'bark_brown_02', 'rough_wood', 'brown_leather', 'fabric_leather_02', 'stone_wall', 'white_plaster_rough_01', 'rock_wall_02'];
+const BTEX = ['thatch_roof_angled', 'reed_roof_04', 'clay_plaster', 'patterned_clay_plaster', 'large_sandstone_blocks', 'sandstone_blocks_05', 'medieval_red_brick', 'bark_brown_02', 'rough_wood', 'brown_leather', 'fabric_leather_02', 'stone_wall', 'white_plaster_rough_01', 'rock_wall_02', 'wood_trunk_wall', 'beam_wall_01', 'rustic_stone_wall_02', 'castle_wall_slates', 'clay_roof_tiles_02', 'medieval_wall_01', 'roof_slates_02', 'patterned_clay_wall'];
 
 async function loadImage(url) { const r = await fetch(url); const b = await r.blob(); return await createImageBitmap(b); }
 function arrayFromStrip(img, layers, size) {
@@ -32,9 +33,11 @@ export async function loadAll(renderer, onProgress) {
   const tex = (url, srgb) => tl.loadAsync(url).then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; tick(); return t; });
   const jobs = [];
   jobs.push(new RGBELoader().loadAsync('/hdri/sky.hdr').then(t => { t.mapping = THREE.EquirectangularReflectionMapping; A.hdr = t; tick(); }));
-  jobs.push(loadImage('/t/terrain_albedo.webp').then(img => { A.arrays.albedo = arrayFromStrip(img, 8, 1024); A.arrays.albedo.colorSpace = THREE.SRGBColorSpace; tick(); }));
-  jobs.push(loadImage('/t/terrain_normal.webp').then(img => { A.arrays.normal = arrayFromStrip(img, 8, 512); tick(); }));
+  const coarse = matchMedia('(pointer: coarse)').matches, tsz = coarse ? 768 : 1024;
+  jobs.push(loadImage('/t/terrain_albedo.webp').then(img => { A.arrays.albedo = arrayFromStrip(img, 10, tsz); A.arrays.albedo.colorSpace = THREE.SRGBColorSpace; tick(); }));
+  jobs.push(loadImage('/t/terrain_normal.webp').then(img => { A.arrays.normal = arrayFromStrip(img, 10, 512); tick(); }));
   jobs.push(tex('/t/leaves.webp', true).then(t => A.tex.leaves = t));
+  jobs.push(tex('/t/leafclump.webp', true).then(t => A.tex.clump = t));
   jobs.push(tex('/t/firbranch.webp', true).then(t => A.tex.fir = t));
   jobs.push(tex('/t/waternormals.webp', false).then(t => A.tex.water = t));
   for (const n of BTEX) { jobs.push(tex(`/t/${n}_d.webp`, true).then(t => (A.tex[n] = A.tex[n] || {}).d = t)); jobs.push(tex(`/t/${n}_n.webp`, false).then(t => (A.tex[n] = A.tex[n] || {}).n = t)); }
@@ -43,7 +46,6 @@ export async function loadAll(renderer, onProgress) {
   return A;
 }
 
-/* model: snapped to the ground, normalised size, adapted materials (leaf cutout, wind) */
 function prepModel(root, name) {
   const box = new THREE.Box3().setFromObject(root), c = box.getCenter(new THREE.Vector3());
   const parts = [];
@@ -51,7 +53,6 @@ function prepModel(root, name) {
   root.traverse(o => {
     if (!o.isMesh) return;
     const src = o.geometry, g = new THREE.BufferGeometry();
-    /* convert quantised attributes (KHR_mesh_quantization) to float, otherwise transforms break them */
     for (const [name, a] of Object.entries(src.attributes)) {
       const s = a.itemSize, arr = new Float32Array(a.count * s);
       for (let i = 0; i < a.count; i++) { arr[i * s] = a.getX(i); if (s > 1) arr[i * s + 1] = a.getY(i); if (s > 2) arr[i * s + 2] = a.getZ(i); if (s > 3) arr[i * s + 3] = a.getW(i); }
@@ -67,17 +68,33 @@ function prepModel(root, name) {
     if (/rock|stone|boulder|stump|trunk|branches/.test(name)) { m.roughness = 1; m.metalness = 0; }
     const foliage = /tree|shrub|fern|leaves/.test(name);
     if (foliage) addWind(m, /leaves|shrub|fern/.test(m.name || name) ? .06 : .015);
+    if (m.alphaTest > 0) alphaFix(m);
     parts.push({ geo: g, mat: m });
   });
   const size = box.getSize(new THREE.Vector3());
   return { parts, size, h: size.y };
 }
 
-/* wind in the shader: offset by height in object space */
+export function alphaFix(m) {
+  if (m.userData.af) return m; m.userData.af = true;
+  const prev = m.onBeforeCompile, pk = m.customProgramCacheKey.bind(m);
+  m.onBeforeCompile = function (sh, r) {
+    if (prev) prev.call(this, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `
+      #ifdef USE_MAP
+      { vec2 ts = vec2(textureSize(map, 0)), dx = dFdx(vMapUv * ts), dy = dFdy(vMapUv * ts);
+        float lod = .5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-8));
+        diffuseColor.a *= 1. + max(0., lod) * .32; }
+      #endif
+      #include <alphatest_fragment>`);
+  };
+  m.customProgramCacheKey = () => pk() + '|af';
+  return m;
+}
 export function addWind(m, amt) {
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (sh, r) => {
-    if (prev) prev(sh, r);
+    if (prev) prev.call(m, sh, r);
     sh.uniforms.uTime = U.time;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -93,7 +110,6 @@ export function addWind(m, amt) {
   m.customProgramCacheKey = () => 'wind' + amt + (m.name || '');
 }
 
-/* PBR material with triplanar projection in object space (no texture stretching) */
 const tmCache = new Map();
 export function triMat(name, o = {}) {
   const key = name + JSON.stringify(o);
@@ -102,17 +118,20 @@ export function triMat(name, o = {}) {
   const m = new THREE.MeshStandardMaterial({ color: o.tint ?? 0xffffff, roughness: o.rough ?? 1, metalness: o.metal ?? 0, side: o.side ?? THREE.FrontSide, envMapIntensity: o.env ?? .8 });
   const scale = o.scale ?? 2.5;
   m.onBeforeCompile = sh => {
-    sh.uniforms.tD = { value: t.d }; sh.uniforms.tN = { value: t.n }; sh.uniforms.uS = { value: scale };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP; varying vec3 vON; varying vec3 vM0; varying vec3 vM1; varying vec3 vM2;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position; vON = normal; vM0 = normalMatrix * vec3(1.,0.,0.); vM1 = normalMatrix * vec3(0.,1.,0.); vM2 = normalMatrix * vec3(0.,0.,1.);');
+    sh.uniforms.tD = { value: t.d }; sh.uniforms.tN = { value: t.n }; sh.uniforms.uS = { value: scale }; sh.uniforms.tHt = U.hTex; sh.uniforms.uHE = U.hE;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP; varying vec3 vON; varying vec3 vM0; varying vec3 vM1; varying vec3 vM2; varying vec3 vCW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position; vON = normal; vM0 = normalMatrix * vec3(1.,0.,0.); vM1 = normalMatrix * vec3(0.,1.,0.); vM2 = normalMatrix * vec3(0.,0.,1.);\n{ vec4 cw = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\n cw = instanceMatrix * cw;\n#endif\n vCW = (modelMatrix * cw).xyz; }');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      uniform sampler2D tD, tN; uniform float uS; varying vec3 vOP; varying vec3 vON; varying vec3 vM0; varying vec3 vM1; varying vec3 vM2;
+      uniform sampler2D tD, tN, tHt; uniform float uS, uHE; varying vec3 vOP; varying vec3 vON; varying vec3 vM0; varying vec3 vM1; varying vec3 vM2; varying vec3 vCW;
       vec3 triW(){ vec3 b = pow(abs(normalize(vON)), vec3(4.)); return b / (b.x + b.y + b.z); }`)
       .replace('#include <map_fragment>', `{
         vec3 b = triW(); vec3 p = vOP * uS;
         vec3 cx = texture2D(tD, p.zy).rgb, cy = texture2D(tD, p.xz).rgb, cz = texture2D(tD, p.xy).rgb;
         vec3 col = cx * b.x + cy * b.y + cz * b.z;
         diffuseColor.rgb *= col;
+
+        float gh = max(texture2D(tHt, vCW.xz / uHE * .5 + .5).r * 5. - 2.5, 0.), ct = smoothstep(0., 1., clamp((vCW.y - gh) / .17, 0., 1.));
+        diffuseColor.rgb *= mix(vec3(.52, .47, .41), vec3(1.), ct);
       }`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness; {
         vec3 b = triW(); vec3 p = vOP * uS;
@@ -129,6 +148,7 @@ export function triMat(name, o = {}) {
             normal *= faceDirection;
           #endif
         }`);
+    rtInject(sh);
   };
   m.customProgramCacheKey = () => 'tri' + key;
   tmCache.set(key, m);
