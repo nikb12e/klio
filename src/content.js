@@ -105,6 +105,15 @@ export const CIVS = {
 };
 
 export const VERSIONS = [
+  { v: '3.21', date: '29. 11. 2026', title: 'Tasks without repetition, denser towns and a clearer interface',
+    items: [
+      '<b>Tasks no longer repeat.</b> Klio remembers on your device which tasks you have already seen and when, and picks the ones you have not solved yet or have not seen for a long time first. Every concept in the notes also gets new forms: choose the right question, true or false and type the answer. After every practice the AI tops up the collection with new tasks.',
+      '<b>Denser, tidier towns.</b> The ground under a town is levelled, so houses now also stand where it used to be too uneven. Houses line the streets and form clusters between them, facing the street, with grass between them; only the square and the streets are paved. The capital now has up to twice as many houses.',
+      '<b>Realistic props.</b> Barrels, crates, buckets, benches, stools, baskets and ladders leaning against walls stand by the houses and market stalls. All of them are real textured 3D models from the Poly Haven collection.',
+      '<b>Livelier people.</b> Towns have more people, and they walk around houses instead of through walls. When the camera is far away they are slightly larger so you can still see them as figures. Wild animals that end up inside a town move back outside the walls.',
+      '<b>Clearer interface.</b> Daily practice is now a slim strip with a Start button, so more of the town is visible. The notices on the right have distinct icons and short labels (harvest, research, review). The age name is no longer shown twice, supplies and knowledge bounce and show +N when they change, and town labels no longer overlap the top menu.',
+      '<b>Your language is saved.</b> Your device and your account remember the language you chose: when you sign in on a new device, Klio opens in the language you picked last.',
+    ] },
   { v: '3.20.1', date: '28. 11. 2026', title: 'Language choice at sign in and the open source edition 3.20',
     items: [
       '<b>Language right at sign in.</b> The sign in screen has an English or Slovenščina button, so you can switch the language before you sign in.',

@@ -7,3 +7,5 @@ export const BASE = '/';
 export const tx = (sl, en) => en;
 export const dec = s => String(s);
 export function setLang() {}
+export const savedLang = () => 'en';
+export function keepLang() {}

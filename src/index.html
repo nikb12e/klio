@@ -881,6 +881,48 @@ button.lb__r { width: 100%; text-align: left; cursor: pointer; }
 
 .qz__keys { display: none; }
 @media (pointer: fine) and (min-width: 900px) { .qz__foot { position: relative; flex-wrap: wrap; } .qz__keys { display: block; flex-basis: 100%; width: 100%; margin-top: 8px; text-align: center; font: 500 10.5px/1.2 var(--f-m); letter-spacing: .06em; color: var(--ink-3); } }
+
+.goal { max-width: min(360px, calc(100vw - 20px)); }
+.goal__h { gap: 10px; padding: 7px 8px 7px 8px; }
+.goal__h .medal { width: 44px; height: 44px; }
+.goal__tt { display: grid; gap: 2px; min-width: 0; }
+.goal__tt .kick { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.goal__tt b { font: 700 15px/1.1 var(--f-civ); letter-spacing: .03em; color: #f4e6c0; white-space: nowrap; }
+.goal__tt em { display: inline-flex; align-items: center; gap: 3px; font: 500 11.5px/1.2 var(--f-t); font-style: normal; color: rgba(244, 230, 192, .66); white-space: nowrap; }
+.goal__tt em .ic { width: 13px; height: 13px; color: #ffb35c; }
+.goal__cta { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px 0 11px; border-radius: 19px; color: #24180a; border: 0;
+  background: linear-gradient(180deg, #ffe9a8, #e2b44f 60%, #c4952f); box-shadow: 0 0 0 1.5px #05090d, 0 0 0 2.5px rgba(246, 220, 150, .7), 0 6px 14px rgba(0, 0, 0, .45); animation: ctaPulse 2.6s ease-in-out infinite; }
+.goal__cta .ic { width: 15px; height: 15px; fill: currentColor; stroke: none; }
+.goal__cta b { font: 700 12px/1 var(--f-civ); letter-spacing: .1em; text-transform: uppercase; }
+.goal__cta:active { transform: scale(.95); }
+.goal__ok { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 11px 0 8px; border-radius: 16px; color: #bfeac2; background: rgba(120, 200, 130, .12); border: 1px solid rgba(140, 210, 150, .45); }
+.goal__ok .ic { width: 15px; height: 15px; }
+.goal__ok b { font: 700 10.5px/1 var(--f-civ); letter-spacing: .08em; text-transform: uppercase; }
+@keyframes ctaPulse { 0%, 100% { box-shadow: 0 0 0 1.5px #05090d, 0 0 0 2.5px rgba(246, 220, 150, .7), 0 6px 14px rgba(0, 0, 0, .45); } 50% { box-shadow: 0 0 0 1.5px #05090d, 0 0 0 2.5px rgba(246, 220, 150, .95), 0 0 22px rgba(246, 210, 120, .55), 0 6px 14px rgba(0, 0, 0, .45); } }
+.notes { gap: 22px; }
+.note small { position: absolute; top: calc(100% + 3px); right: -8px; width: 60px; text-align: center; font: 700 8.5px/1 var(--f-civ); letter-spacing: .06em; text-transform: uppercase; color: #f4e6c0; text-shadow: 0 1px 3px #000, 0 0 8px #000; white-space: nowrap; pointer-events: none; }
+.note > .ic { transition: transform .2s; animation: noteIn .5s cubic-bezier(.2, 1.4, .4, 1) both; }
+.note:active > .ic { transform: scale(.92); }
+.note--learn > .ic { color: #ffe08a; }
+@keyframes noteIn { from { transform: scale(.3); opacity: 0; } to { transform: none; opacity: 1; } }
+.res { overflow: visible; }
+.r { position: relative; }
+.r.is-up b { animation: rUp .7s ease-out; } .r.is-down b { animation: rDown .7s ease-out; }
+@keyframes rUp { 0% { color: #fff; transform: scale(1); } 30% { color: #9be59f; transform: scale(1.22); } 100% { transform: none; } }
+@keyframes rDown { 0% { transform: scale(1); } 30% { color: #ff9b8a; transform: scale(.9); } 100% { transform: none; } }
+.r__fly { position: absolute; left: 50%; top: -2px; transform: translateX(-50%); font: 700 11px/1 var(--f-civ); font-style: normal; color: #9be59f; text-shadow: 0 1px 3px #000; pointer-events: none; animation: rFly 1.4s ease-out forwards; z-index: 5; }
+.r__fly.is-neg { color: #ff9b8a; }
+@keyframes rFly { 0% { opacity: 0; transform: translate(-50%, 6px); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -18px); } }
+@media (max-width: 640px) {
+  .goal { right: 64px; max-width: none; }
+  .goal__h .medal { width: 40px; height: 40px; }
+  .goal__tt b { font-size: 14px; }
+  .goal__tt em { font-size: 11px; }
+  .goal__cta { height: 34px; padding: 0 12px 0 9px; } .goal__cta b { font-size: 11px; }
+  .goal__tg { width: 28px; height: 28px; }
+  .notes { gap: 20px; }
+}
+@media (prefers-reduced-motion: reduce) { .goal__cta, .note > .ic, .r b, .r__fly { animation: none !important; } }
 </style>
 </head>
 <body>

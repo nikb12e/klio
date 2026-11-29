@@ -115,7 +115,7 @@ function fire(g, x, y, z, s = 1, light) {
   return f;
 }
 
-function prop(g, name, height, x, z, ry = 0, y = 0) {
+export function prop(g, name, height, x, z, ry = 0, y = 0) {
   const M = A.models[name]; if (!M) return null;
   const s = height / M.h, grp = new THREE.Group(); grp.position.set(x, y, z); grp.rotation.y = ry; grp.scale.setScalar(s);
   M.parts.forEach(p => { const m = new THREE.Mesh(p.geo, p.mat); m.castShadow = m.receiveShadow = true; grp.add(m); });

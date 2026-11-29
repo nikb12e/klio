@@ -1,12 +1,12 @@
 /* Klio · Town quarters: streets, ring road, square, walls, gardens and houses placed by footprint. */
 import * as THREE from 'three';
-import { MAT, bake } from './models.js';
+import { MAT, bake, prop } from './models.js';
 import { rng } from './util.js';
 import { house, kindFor } from './houses.js';
 import { clumpMat, crownGeo } from './foliage.js';
 
 export const ROAD_A = Math.PI / 3;
-const HS = 1.85;
+const HS = 1.62;
 export const groundR = L => [1.02, 2.1, 3.0, 3.6, 4.6][L - 1] || 1.02;
 export function nearRoad(dx, dz, gR, pad = 0) {
   const rr = Math.hypot(dx, dz); if (rr < .75) return false;
@@ -22,7 +22,7 @@ export function buildDistrict(o) {
   g.position.set(o.cx, ch, o.cz);
   const yAt = (x, z) => o.h(o.cx + x, o.cz + z) - ch;
   const flat = (x, z, e = .16) => { const y0 = o.h(o.cx + x, o.cz + z); return Math.abs(o.h(o.cx + x + e, o.cz + z) - y0) < .1 && Math.abs(o.h(o.cx + x - e, o.cz + z - e) - y0) < .1 && y0 > .035; };
-  const want = Math.round([0, 12, 22, 32, 46][o.L - 1] * (o.dens || 1)), placed = [], smoke = [];
+  const want = Math.round([0, 18, 38, 54, 74][o.L - 1] * (o.dens || 1)), placed = [], smoke = [], why = { slot: 0, free: 0, site: 0 };
   const wR = gR * .97, plaza = o.plaza ?? 1.05;
   const obst = (o.obst || []).map(b => ({ x: b.x - o.cx, z: b.z - o.cz, r: b.r }));
   const hit = (A, B, m) => {
@@ -36,9 +36,19 @@ export function buildDistrict(o) {
   const free = (x, z, rad, R) => { const c = R || { x, z, r: rad }; return Math.hypot(x, z) > plaza + rad && obst.every(b => !hit(c, b, 0)) && placed.every(p => !hit(c, p, p.hx != null && c.hx != null ? .004 : .03)); };
   const site = (x, z, rad) => { let lo = 9, hi = -9;
     for (let q = 0; q < 13; q++) { const a = (q % 6) / 6 * Math.PI * 2 + (q > 6 ? .52 : 0), f = q === 12 ? 0 : q < 6 ? rad * .5 : rad * .95, px = x + Math.cos(a) * f, pz = z + Math.sin(a) * f, y = o.h(o.cx + px, o.cz + pz);
-      if (y < .035 || !o.ok(o.cx + px, o.cz + pz)) return false; lo = Math.min(lo, y); hi = Math.max(hi, y); }
-    return hi - lo < .075 + rad * .08 ? { lo, hi } : false; };
+      if (y < .035) { why.sw = (why.sw || 0) + 1; return false; } if (!o.ok(o.cx + px, o.cz + pz)) { why.so = (why.so || 0) + 1; return false; } lo = Math.min(lo, y); hi = Math.max(hi, y); }
+    if (hi - lo < .075 + rad * .08) return { lo, hi }; why.ss = (why.ss || 0) + 1; return false; };
   const baseY = (x, z, st) => Math.min(yAt(x, z), st.lo - ch + (st.hi - st.lo) * .3) - .004;
+  const PROPS = o.stage >= 7 ? [['Barrel_01', .15], ['wooden_crate_02', .09], ['wooden_crate_01', .1], ['wooden_bucket_02', .065], ['painted_wooden_bench', .085], ['wooden_stool_02', .07], ['wicker_basket_01', .07], ['wooden_ladder', .42]] : [];
+  const houseProps = (x, z, a, hx, hz) => { if (!PROPS.length || r() > .62) return; const own = placed.pop();
+    const n = 1 + (r() < .35 ? 1 : 0), side = r() < .5 ? -1 : 1, ca = Math.cos(a), sa = Math.sin(a);
+    for (let q = 0; q < n; q++) { const [nm, ht] = PROPS[(r() * PROPS.length) | 0], ladder = nm === 'wooden_ladder';
+      const lx = side * (hx + (ladder ? .02 : .055)), lz = ladder ? (r() - .5) * hz : (q ? -1 : 1) * hz * (.25 + r() * .45), px = x + ca * lx + sa * lz, pz = z - sa * lx + ca * lz;
+      if (!free(px, pz, ladder ? .03 : .045) || !site(px, pz, .05)) continue;
+      const pg = prop(g, nm, ht, px, pz, ladder ? a + side * Math.PI / 2 : r() * 6.28, yAt(px, pz) - .004); if (!pg) continue;
+      if (ladder) pg.rotation.set(0, a + (side > 0 ? -Math.PI / 2 : Math.PI / 2), 0, 'YXZ'), pg.rotateX(-.24);
+      placed.push({ x: px, z: pz, r: .045 }); }
+    placed.unshift(own); };
   const wa = ROAD_A / 2 + r() * .1, wx = Math.cos(wa) * (plaza + .08), wz = Math.sin(wa) * (plaza + .08);
   if (o.L >= 2 && site(wx, wz, .1)) { const w = new THREE.Group(); w.position.set(wx, yAt(wx, wz), wz); w.scale.setScalar(1.6); cyl(w, .045, .05, .07, 10, MAT.found, 0, .012, 0); cyl(w, .036, .036, .01, 10, MAT.waterBlue, 0, .042, 0);
     for (const s2 of [-1, 1]) box(w, .008, .09, .008, MAT.beamDark, s2 * .04, .06, 0); box(w, .1, .008, .03, MAT.beamDark, 0, .105, 0); cyl(w, .006, .006, .07, 5, MAT.wood, 0, .1, 0); g.add(w);
@@ -51,6 +61,8 @@ export function buildDistrict(o) {
     box(st, .12, .006, .08, q % 2 ? MAT.cloth : MAT.clothBlue, 0, .072, 0, 0, .18); box(st, .1, .025, .03, MAT.wood, 0, .03, .02);
     for (let k = 0; k < 3; k++) cyl(st, .008, .006, .012, 6, [MAT.clay, MAT.wheat, MAT.copper][k], -.03 + k * .03, .05, .02);
     g.add(st); placed.push({ x, z, r: .13 }); o.clear(o.cx + x, o.cz + z, .12);
+    if (PROPS.length) for (const [nm, ht, u] of [[q % 2 ? 'wooden_crate_02' : 'Barrel_01', q % 2 ? .08 : .12, .13], ['wicker_basket_02', .06, -.12]]) { const bx = x + Math.cos(a) * u, bz = z + Math.sin(a) * u;
+      if (free(bx, bz, .04)) { prop(g, nm, ht, bx, bz, r() * 6.28, yAt(bx, bz)); placed.push({ x: bx, z: bz, r: .04 }); } }
   }
   const bb = new THREE.Box3(), sz = new THREE.Vector3(), ring = gR > 2.8 ? gR * .62 : 0, RW = .085, walk = .05, tight = o.L >= 4;
   const cur = [];
@@ -76,14 +88,14 @@ export function buildDistrict(o) {
     if (!pend) { const m = house(kindFor(o.stage, o.civ, r), r, o.stage, o.civ), sc = (.92 + r() * .2) * HS;
       m.scale.setScalar(sc); m.updateMatrixWorld(true); bb.setFromObject(m).getSize(sz); pend = { m, hx: sz.x / 2, hz: sz.z / 2 }; }
     const { m, hx, hz } = pend, sl = houseSlot(c, hx, hz);
-    if (!sl) continue;
+    if (!sl) { why.slot++; continue; }
     if (sl.jump) { sl.jump(); continue; }
     const rad = Math.hypot(hx, hz), Rc = { x: sl.x, z: sl.z, hx: hx * .97, hz: hz * .97, a: sl.a };
-    const stH = free(sl.x, sl.z, rad * .7, Rc) && site(sl.x, sl.z, rad * .92);
-    if (!stH) { sl.skip(); continue; }
+    const fr = free(sl.x, sl.z, rad * .7, Rc), stH = fr && site(sl.x, sl.z, rad * .92);
+    if (!stH) { why[fr ? 'site' : 'free']++; sl.skip(); continue; }
     m.rotation.y = sl.a + (r() - .5) * .035;
     m.position.set(sl.x, baseY(sl.x, sl.z, stH), sl.z); g.add(m); pend = null;
-    placed.push({ ...Rc, r: rad, house: true }); nh++;
+    placed.push({ ...Rc, r: rad, house: true }); nh++; houseProps(sl.x, sl.z, m.rotation.y, hx, hz);
     sl.adv((tight ? .004 + r() * .018 : .035 + r() * .06) + (r() < .16 ? .11 : 0));
     o.clear(o.cx + sl.x, o.cz + sl.z, rad + .04);
     if (m.userData.smoke && smoke.length < (o.smokeMax ?? 4) && r() < .5) { m.updateMatrix(); smoke.push(m.userData.smoke[0].clone().applyMatrix4(m.matrix).add(g.position)); }
@@ -92,6 +104,21 @@ export function buildDistrict(o) {
         if (r() < .5) cone(g, .06, .1, 8, MAT.thatch, bx, yAt(bx, bz) + .045, bz);
         else for (let q = 0; q < 4; q++) { const lg = new THREE.Mesh(new THREE.CylinderGeometry(.014, .014, .13, 6), MAT.bark); lg.rotation.set(0, sl.a, Math.PI / 2); lg.position.set(bx + Math.cos(sl.a) * (q % 3 - 1) * .026, yAt(bx, bz) + .014 + (q > 2 ? .024 : 0), bz - Math.sin(sl.a) * (q % 3 - 1) * .026); lg.castShadow = true; g.add(lg); }
         placed.push({ x: bx, z: bz, r: .06 }); } }
+  }
+  for (let q = 0; q < want * 70 && nh < want; q++) {
+    const a = r() * Math.PI * 2, rr = plaza + .2 + Math.sqrt(r()) * Math.max(.1, wR - plaza - .36), x = Math.cos(a) * rr, z = Math.sin(a) * rr;
+    if (!pend) { const m = house(kindFor(o.stage, o.civ, r), r, o.stage, o.civ), sc = (.88 + r() * .22) * HS;
+      m.scale.setScalar(sc); m.updateMatrixWorld(true); bb.setFromObject(m).getSize(sz); pend = { m, hx: sz.x / 2, hz: sz.z / 2 }; }
+    const { m, hx, hz } = pend, k = Math.round(a / ROAD_A), ra = k * ROAD_A, dl = Math.abs(Math.sin(a - ra)) * rr, half = Math.min(hx, hz);
+    if (dl < RW + walk * .6 + half || (ring && Math.abs(rr - ring) < RW + walk * .6 + half)) { why.froad = (why.froad || 0) + 1; continue; }
+    const sd = Math.sin(a - ra) >= 0 ? 1 : -1, toRing = ring && Math.abs(rr - ring) < dl, ang = (toRing ? -a + (rr > ring ? -Math.PI / 2 : Math.PI / 2) : (sd > 0 ? Math.PI - ra : -ra)) + (r() - .5) * .16;
+    const rad = Math.hypot(hx, hz), Rc = { x, z, hx: hx * .97, hz: hz * .97, a: ang };
+    if (Math.hypot(x, z) + rad > wR - .06) { why.fw = (why.fw || 0) + 1; continue; }
+    const fr2 = free(x, z, rad * .7, Rc), stH = fr2 && site(x, z, rad * .92);
+    if (!stH) { why[fr2 ? 'fsite' : 'ffree'] = (why[fr2 ? 'fsite' : 'ffree'] || 0) + 1; continue; }
+    m.rotation.y = ang; m.position.set(x, baseY(x, z, stH), z); g.add(m); pend = null;
+    placed.push({ ...Rc, r: rad, house: true }); nh++; o.clear(o.cx + x, o.cz + z, rad + .04); houseProps(x, z, ang, hx, hz);
+    if (m.userData.smoke && smoke.length < (o.smokeMax ?? 4) && r() < .4) { m.updateMatrix(); smoke.push(m.userData.smoke[0].clone().applyMatrix4(m.matrix).add(g.position)); }
   }
   if (o.L >= 2 && o.stage >= 7) { const nG = Math.round((o.L >= 4 ? 9 : 5) * (o.dens || 1));
     const rows = [], fence = [], trees = [];
@@ -156,6 +183,8 @@ export function buildDistrict(o) {
       const x = Math.cos(a) * wR, z = Math.sin(a) * wR, y = Math.max(yAt(Math.cos(a1) * wR, Math.sin(a1) * wR), yAt(Math.cos(a2) * wR, Math.sin(a2) * wR));
       const m = new THREE.Mesh(new THREE.BoxGeometry(.34, stone ? .07 : .03, stone ? .09 : .03), stone ? MAT.wallStone : MAT.logs); m.position.set(x, y + (stone ? .38 : .36), z); m.rotation.y = -a - Math.PI / 2; m.castShadow = true; g.add(m); }
   }
+  g.userData.stats = { want, nh, guard, ...why };
+  g.userData.foot = placed.filter(p => p.hx != null || p.r >= .05).map(p => p.hx != null ? { x: p.x + o.cx, z: p.z + o.cz, hx: p.hx, hz: p.hz, a: p.a } : { x: p.x + o.cx, z: p.z + o.cz, r: p.r * .85 });
   o.skin && o.skin(g);
   bake(g);
   g.userData.smoke = smoke;

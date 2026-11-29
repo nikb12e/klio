@@ -73,12 +73,12 @@ async function complete(c, user) {
 }
 const parse = t => { const a = t.indexOf('{'), b = t.lastIndexOf('}'); return a >= 0 && b > a ? JSON.parse(t.slice(a, b + 1)) : {}; };
 
-/* add tasks for the cards that have the fewest; at most 6 cards and one request at a time, at most 40 requests a day */
+/* add tasks for the cards that have the fewest; at most 6 cards and one request at a time, up to 18 tasks per concept, at most 40 requests a day */
 export function aiFill(ids, era) {
   const c = config(); if (!c || busy) return busy || Promise.resolve(0);
   const day = new Date().toISOString().slice(0, 10), use = read(USE, {});
   if (use.day === day && use.n >= DAILY) return Promise.resolve(0);
-  const need = [...new Set(ids)].filter(id => cardBy[id] && cardBy[id].a && (cache[id] || []).length < 6).sort((a, b) => (cache[a] || []).length - (cache[b] || []).length).slice(0, 6);
+  const need = [...new Set(ids)].filter(id => cardBy[id] && cardBy[id].a && (cache[id] || []).length < 12).sort((a, b) => (cache[a] || []).length - (cache[b] || []).length).slice(0, 6);
   if (!need.length) return Promise.resolve(0);
   busy = (async () => {
     try {
@@ -87,7 +87,7 @@ export function aiFill(ids, era) {
         need.map(id => { const have = (cache[id] || []).map(x => x.q); return `[${id}] Question in the notes: ${cardBy[id].q}\nNote: ${cardBy[id].a}${have.length ? `\nAlready exists: ${have.join(' | ')}` : ''}`; }).join('\n\n');
       const items = clean(parse(await complete(c, user)).items, new Set(need));
       for (const q of items) (cache[q.c] = cache[q.c] || []).push(q);
-      for (const k in cache) cache[k] = cache[k].slice(-12);
+      for (const k in cache) cache[k] = cache[k].slice(-18);
       write(CACHE, cache); lastError = '';
       return addQuestions(items);
     } catch (e) { lastError = String(e.message || e); return 0; } finally { busy = null; }

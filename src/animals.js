@@ -125,6 +125,7 @@ export class Animals {
           if (dist < .02) { a.tx = null; a.wait = 2 + this.r() * 5; }
           else { const st = Math.min(dist, a.sp * dt); a.x += dx / dist * st; a.z += dz / dist * st; const ta = Math.atan2(-dz, dx); let da = ta - a.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); a.ang += da * Math.min(1, dt * 5); }
         }
+        if (K !== this.kinds.sheep) { const zc = this.inCity(a.x, a.z); if (zc) { const dx0 = a.x - zc.x, dz0 = a.z - zc.z, l = Math.hypot(dx0, dz0) || 1; a.x = zc.x + dx0 / l * (zc.r + .35); a.z = zc.z + dz0 / l * (zc.r + .35); a.tx = null; } }
         const [hq, hr] = worldToHex(a.x, a.z), ti = W.map.idx.get(hq + ',' + hr);
         if (ti == null || W.revealVal[ti] < .98) continue;
         const walking = a.wait <= 0; a.wk = (a.wk || 0) + ((walking ? 1 : 0) - (a.wk || 0)) * Math.min(1, dt * 6);

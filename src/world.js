@@ -114,6 +114,30 @@ export class World {
     const a = H[j * N + i], b = H[j * N + i + 1], c = H[(j + 1) * N + i], d = H[(j + 1) * N + i + 1];
     return (a + (b - a) * u) + ((c + (d - c) * u) - (a + (b - a) * u)) * v;
   }
+  flattenDisk(cx, cz, R) {
+    if (!this.terrain || !this.H) return false;
+    const N = this.N, E = this.E, s = this.step, H = this.H, R2 = R * 1.3, hs = [];
+    for (let a = 0; a < 24; a++) for (const f of [0, .3, .55, .8]) { const x = cx + Math.cos(a / 24 * Math.PI * 2) * R * f, z = cz + Math.sin(a / 24 * Math.PI * 2) * R * f, h = this.heightAt(x, z); if (h > .05) hs.push(h); }
+    if (hs.length < 10) return false;
+    hs.sort((a, b) => a - b); const tgt = Math.max(.08, hs[Math.floor(hs.length * .5)]);
+    const i0 = Math.max(0, Math.floor((cx - R2 + E) / s)), i1 = Math.min(N - 1, Math.ceil((cx + R2 + E) / s)), j0 = Math.max(0, Math.floor((cz - R2 + E) / s)), j1 = Math.min(N - 1, Math.ceil((cz + R2 + E) / s));
+    const pos = this.terrain.geometry.attributes.position; let ch = 0;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = -E + i * s, z = -E + j * s, d = Math.hypot(x - cx, z - cz); if (d > R2) continue;
+      const k = j * N + i, h = H[k]; if (h < .04) continue;
+      const f = 1 - smooth(R * .86, R2, d); if (f <= 0) continue;
+      const nh = Math.max(.05, h + (tgt - h) * f * .95); if (Math.abs(nh - h) < 1e-4) continue;
+      H[k] = nh; pos.setY(k, nh); ch++;
+    }
+    if (!ch) return false;
+    pos.needsUpdate = true; this.terrain.geometry.computeVertexNormals(); this.terrain.geometry.computeBoundingSphere();
+    if (this.heightTex) { const d = this.heightTex.image.data, S = this.heightTex.image.width;
+      const a0 = Math.max(0, Math.floor((cx - R2 + E) / (2 * E) * S)), a1 = Math.min(S - 1, Math.ceil((cx + R2 + E) / (2 * E) * S)), b0 = Math.max(0, Math.floor((cz - R2 + E) / (2 * E) * S)), b1 = Math.min(S - 1, Math.ceil((cz + R2 + E) / (2 * E) * S));
+      for (let j = b0; j <= b1; j++) for (let i = a0; i <= a1; i++) { const x = -E + (i + .5) / S * 2 * E, z = -E + (j + .5) / S * 2 * E; d[(j * S + i) * 4] = Math.round(clamp((this.heightAt(x, z) + 2.5) / 5, 0, 1) * 255); }
+      this.heightTex.needsUpdate = true; }
+    for (const t of this.map.tiles) if (Math.hypot(t.x - cx, t.z - cz) < R2 + .6) t.h = this.heightAt(t.x, t.z);
+    return true;
+  }
   slopeAt(x, z) { const e = .12; const dx = this.heightAt(x + e, z) - this.heightAt(x - e, z), dz = this.heightAt(x, z + e) - this.heightAt(x, z - e); return Math.hypot(dx, dz) / (2 * e); }
 
   async buildHexTex() {
@@ -231,10 +255,11 @@ export class World {
               if (rr > C.z + 2.2) continue;
               float cm = 1. - smoothstep(C.z * .62, C.z, rr + (macro - .5) * .18 * (1. + C.z * .25));
 
-              if (C.z > 1.5) { float yd = smoothstep(.28, .8, rr / C.z) * smoothstep(.4, .62, kvn(vec3(vWP.xz * 1.4, 7.)) * .6 + macro * .4); cm *= 1. - yd * .78; }
+
+              if (C.z > 1.5) { float pl = 1. - smoothstep(.2, .32, rr / C.z), pt = smoothstep(.52, .8, kvn(vec3(vWP.xz * 1.7, 7.)) * .65 + macro * .35) * .6; cm *= max(pl, pt); }
               if (cm > cmx) { cmx = cm; cw = C.w; }
               if (C.z > 1.5 && C.w > .5) { float ang = atan(dv.y, dv.x), kk = floor(ang / 1.0472 + .5), dl = abs(sin(ang - kk * 1.0472)) * rr;
-                float rd = (1. - smoothstep(.045, .085, dl)) * smoothstep(.75, .95, rr);
+                float rd = (1. - smoothstep(.05, .1, dl)) * smoothstep(.55, .8, rr);
                 if (C.z > 2.8) rd = max(rd, (1. - smoothstep(.04, .08, abs(rr - C.z * .62))) * smoothstep(.75, .95, rr));
                 rdx = max(rdx, rd * cm); }
               if (C.w > 1.5) {

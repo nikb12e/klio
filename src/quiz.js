@@ -18,6 +18,29 @@ export function addQuestions(list) {
 export const STAGE_OF = {};
 STAGES.forEach((s, k) => s.cards.forEach(id => { if (STAGE_OF[id] == null) STAGE_OF[id] = k; }));
 
+{
+  const seeded = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 1e6) / 1e6; }; };
+  const strip = t => String(t || '').replace(/\s+/g, ' ').trim().replace(/[.]$/, '');
+  for (const c of D.cards) {
+    if (!c.q || !c.a || !qByCard[c.id]) continue;
+    const rnd = seeded(c.id), mates = D.cards.filter(x => x.id !== c.id && x.a && x.q && strip(x.a) !== strip(c.a)), same = mates.filter(x => x.t === c.t || STAGE_OF[x.id] === STAGE_OF[c.id]);
+    const pick = (arr, n) => { const a = arr.slice(), out = []; while (a.length && out.length < n) out.push(a.splice(Math.floor(rnd() * a.length), 1)[0]); return out; };
+    const pool = same.length >= 3 ? same : mates, arr = qByCard[c.id];
+    if (pool.length >= 3) arr.push({ id: 'gv' + c.id, c: c.id, k: 'mc', q: `Which question from the notes does this answer: “${strip(c.a)}”?`, right: c.q, wrong: pick(pool, 3).map(x => x.q), ex: `${c.q} ${c.a}`, gen: true });
+    arr.push({ id: 'gt' + c.id, c: c.id, k: 'tf', q: `${c.q} Answer: ${strip(c.a)}.`, truth: true, ex: `${c.a}`, gen: true });
+    const other = pick(pool, 1)[0];
+    if (other) arr.push({ id: 'gf' + c.id, c: c.id, k: 'tf', q: `${c.q} Answer: ${strip(other.a)}.`, truth: false, ex: `Correct: ${c.a}`, gen: true });
+    const short = strip(c.a).replace(/^(je |so |to je |imenujemo )/i, '');
+    if (short.length <= 28 && short.split(' ').length <= 3 && !/[,;(]/.test(short)) arr.push({ id: 'gi' + c.id, c: c.id, k: 'inp', q: c.q, accept: [short], ex: c.a, gen: true });
+  }
+}
+
+let QS = {};
+try { QS = JSON.parse(localStorage.getItem('klio:qs') || '{}') || {}; } catch (e) { QS = {}; }
+{ const ks = Object.keys(QS); if (ks.length > 4000) ks.sort((a, b) => QS[a][1] - QS[b][1]).slice(0, ks.length - 3000).forEach(k => delete QS[k]); }
+export function markSeen(qid) { const e = QS[qid] || [0, 0]; QS[qid] = [e[0] + 1, Date.now()]; try { localStorage.setItem('klio:qs', JSON.stringify(QS)); } catch (e2) {  } }
+export const seenInfo = qid => QS[qid] || null;
+
 const SYNC = new Set(['p', 'igra', 'q', 'mute', 'w', 'prof']);
 const store = {
   get(k, d) { try { const v = localStorage.getItem('klio:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -93,9 +116,12 @@ const lastKind = {};
 export function questionFor(id, o = {}) {
   const qs = (qByCard[id] || []).filter(x => !o.kinds || o.kinds.includes(x.k)); if (!qs.length) return null;
   const c = st(id), lv = F.level(c), prev = lastKind[id];
+  const now = Date.now();
   const scored = qs.map(q => {
     let w = Math.random() * 2;
     if (q.id === prev) w -= 6;
+    const seen = QS[q.id];
+    if (!seen) w += 3.2; else w -= 5 * Math.exp(-(now - seen[1]) / (2.5 * 864e5)) + .5 * Math.min(seen[0], 6);
     if (q.ai) w += 1.1;
     if (o.redo && q.id === o.avoid) w -= 8;
     if (lv === 'new' && (q.k === 'mc' || q.k === 'tf')) w += 2;
@@ -104,7 +130,7 @@ export function questionFor(id, o = {}) {
     if (lv === 'mature' && q.k === 'tf') w -= 1;
     return { q, w };
   }).sort((a, b) => b.w - a.w);
-  const q = scored[0].q; lastKind[id] = q.id; return q;
+  const q = scored[0].q; lastKind[id] = q.id; markSeen(q.id); return q;
 }
 export function pickQuestion(cardIds, avoid = []) {
   const pool = cardIds.filter(id => qByCard[id] && !avoid.includes(id));

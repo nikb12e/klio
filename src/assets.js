@@ -11,7 +11,7 @@ export const U = { time: { value: 0 }, sunDir: { value: new THREE.Vector3(.5, .8
 
 const MODELS = ['island_tree_02', 'island_tree_01', 'island_tree_03', 'mountainside', 'rock_face_01', 'coast_rocks_01', 'quiver_tree_02', 'shrub_02', 'shrub_03', 'shrub_04', 'fern_02', 'rock_07', 'rock_09', 'stone_01', 'rock_moss_set_01', 'namaqualand_boulder_02',
   'dead_tree_trunk_02', 'tree_stump_01', 'dry_branches_medium_01', 'stone_fire_pit', 'wooden_bucket_01', 'wicker_basket_01', 'wicker_basket_02', 'antique_ceramic_vase_01', 'ceramic_pot',
-  'jug_01', 'brass_pot_01', 'wooden_crate_01', 'wooden_barrels_01', 'wooden_bowl_01', 'carved_wooden_plate', 'planter_pot_clay', 'wooden_axe'];
+  'jug_01', 'brass_pot_01', 'wooden_crate_01', 'wooden_barrels_01', 'wooden_bowl_01', 'carved_wooden_plate', 'planter_pot_clay', 'wooden_axe', 'wooden_crate_02', 'wooden_bucket_02', 'painted_wooden_bench', 'wooden_stool_02', 'wooden_ladder', 'Barrel_01'];
 const BTEX = ['thatch_roof_angled', 'reed_roof_04', 'clay_plaster', 'patterned_clay_plaster', 'large_sandstone_blocks', 'sandstone_blocks_05', 'medieval_red_brick', 'bark_brown_02', 'rough_wood', 'brown_leather', 'fabric_leather_02', 'stone_wall', 'white_plaster_rough_01', 'rock_wall_02', 'wood_trunk_wall', 'beam_wall_01', 'rustic_stone_wall_02', 'castle_wall_slates', 'clay_roof_tiles_02', 'medieval_wall_01', 'roof_slates_02', 'patterned_clay_wall'];
 
 async function loadImage(url) { const r = await fetch(url); const b = await r.blob(); return await createImageBitmap(b); }

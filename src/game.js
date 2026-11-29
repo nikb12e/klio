@@ -14,7 +14,7 @@ import { esc, rng, sl, clamp, hexDist, worldToHex } from './util.js';
 import { chronicleHTML } from './chronicle.js';
 import { user, logout, pushLeague, fetchLeague } from './auth.js';
 import { PAL, GOLD } from './mp.js';
-import { EN, OSS, BASE, setLang, tx } from './lang.js';
+import { LANG, EN, OSS, BASE, setLang, savedLang, keepLang, tx } from './lang.js';
 const hexOfVal = v => v >= 250 ? GOLD : PAL[Math.max(0, Math.min(11, Math.round((v - 40) / 16)))];
 const ago = t => { if (!t) return 'unknown'; const m = (Date.now() - t) / 6e4, v = m < 60 ? Math.max(1, Math.round(m)) + ' min' : m < 1440 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' days'; return EN ? v + ' ago' : 'pred ' + v; };
 
@@ -60,6 +60,10 @@ const ICON = {
   city: '<path d="M3 20.5h18"/><path d="M5 20.5V10.5l4-3 4 3v10"/><path d="M13 20.5V6.5l3-2 3 2v14"/><path d="M8 13.5h2M8 17h2M15.5 10h1M15.5 13.5h1M15.5 17h1"/>',
   home: '<path d="M4 11.5L12 5l8 6.5"/><path d="M6.5 10v9.5h11V10"/><path d="M10 19.5v-5h4v5"/>',
   bolt: '<path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/>',
+  play: '<path d="M8 5.5v13l10.5-6.5z"/>',
+  wheat: '<path d="M12 21V8"/><path d="M12 12c-2.6 0-4-1.6-4-4 2.6 0 4 1.6 4 4zM12 12c2.6 0 4-1.6 4-4-2.6 0-4 1.6-4 4zM12 16.5c-2.6 0-4-1.6-4-4 2.6 0 4 1.6 4 4zM12 16.5c2.6 0 4-1.6 4-4-2.6 0-4 1.6-4 4zM12 8c-1.2-1-1.2-3 0-5 1.2 2 1.2 4 0 5z"/>',
+  crown: '<path d="M4 18h16l1-10-5 4-4-7-4 7-5-4z"/><path d="M5 21h14"/>',
+  shield: '<path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"/>',
 };
 const ic = (n, c = '') => n === 'k' ? ICON_K : `<svg class="ic ${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
 const RES_NAME = { z: 'supplies', k: 'knowledge' };
@@ -140,12 +144,25 @@ export class Game {
       if (!s && this.mp.world) this.migrateSolo();
       this.fixHome();
       if (!s) { this.mp.claim(this.S.own.filter(i => this.mp.owner(i) !== this.mp.me)).then(ok => { this.S.own = this.S.own.filter(i => i === this.S.home || ok.includes(i) || this.mp.owner(i) === this.mp.me); this.save(); this.updateTargets(); }); this.mp.build(this.S.home, 'tabor', null); }
+      this.syncLang();
       return;
     }
     const s = this.upgrade(store.get(SAVE, null));
     this.S = s && s.seed === this.map.seed ? s : this.fresh();
     this.S.rev = [...new Set(this.S.rev)]; this.S.own = [...new Set(this.S.own)]; this.S.cool = this.S.cool || []; this.S.done = this.S.done || {}; this.S.gold = this.S.gold || 0;
     this.fixHome();
+    this.syncLang();
+  }
+  syncLang() {
+    const S = this.S, mine = savedLang(); let q = null;
+    try { q = new URLSearchParams(location.search).get('lang'); } catch (e) {}
+    if (!OSS && this.mp && !mine && !q && (S.lang === 'sl' || S.lang === 'en') && S.lang !== LANG) { setLang(S.lang); return; }
+    keepLang(LANG);
+    if (S.lang !== LANG) { S.lang = LANG; if (this.mp) setTimeout(() => this.save(), 3000); }
+  }
+  switchLang() {
+    const l = EN ? 'sl' : 'en'; this.S.lang = l; this.save(); if (this.mp && this.mp.flush) this.mp.flush();
+    setTimeout(() => setLang(l), this.mp ? 400 : 0);
   }
   migrateSolo() {
     const o = this.upgrade(store.get(SAVE, null)); if (!o || (!o.stage && (o.day || 1) <= 1)) return;
@@ -470,9 +487,20 @@ export class Game {
       for (const [i] of cs) { const t = this.T[i], L = t ? this.viewLv(i) : 0; if (t && L >= 1 && (L > 1 || ps >= 4)) list.push({ x: t.x, z: t.z, r: groundR(L), k: pk }); } }
     this.world.setCities(list); this.world.cityZones = list.filter(c => c.r > 1.5).map(c => ({ x: c.x, z: c.z, r: c.r + .25 }));
   }
+  flattenAt(list) {
+    const done = this._flat || (this._flat = new Map()), hit = [];
+    for (const [key, x, z, R] of list) { if ((done.get(key) || 0) >= R - 1e-3) continue; done.set(key, R);
+      if (this.world.flattenDisk(x, z, R)) { hit.push([x, z, R * 1.32]); this.world.clearDisk(x, z, R * 1.24, true); } }
+    if (!hit.length) return false;
+    const near = (x, z) => hit.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r + .7);
+    for (const i of [...this.models.keys()]) { const u = this.T[i]; if (u && i !== this.S.home && near(u.x, u.z)) this.rebuildAt(i); }
+    const hm = this.T[this.S.home]; if (hm && near(hm.x, hm.z)) { this.cityKey = null; this.buildCity(true); }
+    return true;
+  }
   buildDistricts(instant) {
+    this.flattenAt(this.cityIds().map(i => { const t = this.T[i]; return ['m' + i, t.x, t.z, groundR(Math.max(1, this.viewLv(i))) * 1.02]; }));
     this.districts = this.districts || new Map();
-    const S = this.S, own = new Set(S.own), all = this.cityIds(), ids = all.filter(i => this.viewLv(i) >= 1), dens = clamp((this.E.tier.city || 6) / 6, .55, 1) * (this.E.mobile ? .8 : 1);
+    const S = this.S, own = new Set(S.own), all = this.cityIds(), ids = all.filter(i => this.viewLv(i) >= 1), dens = clamp((this.E.tier.city || 6) / 6, .8, 1);
     const bt = Object.keys(S.bld).map(Number).filter(j => !all.includes(j)).map(j => this.T[j]);
     const mine = [];
     for (const i of all) if (i !== S.home) { const m = this.models.get(i); if (m && m.userData.vl != null && m.userData.vl !== this.viewLv(i)) this.rebuildAt(i); }
@@ -558,9 +586,10 @@ export class Game {
     const yAt = (x, z) => Math.max(0, W.heightAt(t.x + x, t.z + z)) - t.h;
     const hut = k >= 7 ? 'hisa' : k >= 4 ? 'koca' : 'gnezdo';
     const core = buildModel(k >= 9 ? 'arhiv' : k >= 6 ? 'krog' : k >= 3 ? 'ognjisce' : 'delavnica', i * 17 + 3, {}); core.scale.setScalar(.8); g.add(core);
-    const n = vl >= 2 ? 0 : Math.min(6, 2 + Math.min(3, Math.floor(k / 3)) + Math.min(2, vl - 1));
+    const n = vl >= 2 ? 0 : Math.min(6, 2 + Math.min(3, Math.floor(k / 3)) + Math.min(2, vl - 1)), foot = [{ x: t.x, z: t.z, r: .26 }]; g.userData.foot = foot;
     for (let h = 0; h < n; h++) { const a = (Math.round(h * 6 / n) + .5) * Math.PI / 3, d = (k >= 8 ? .78 : .52) + (h % 2) * .05, x = Math.cos(a) * d, z = Math.sin(a) * d;
-      const hr = rng(i * 7 + h), m = k >= 8 ? this.civSkin(house(kindFor(k, this.S.civ, hr), hr, k, this.S.civ)) : buildModel(hut, i * 7 + h, {}); m.scale.setScalar(k >= 8 ? 1.35 : .5); m.position.set(x, yAt(x, z), z); m.rotation.y = -a + Math.PI / 2; g.add(m); }
+      const hr = rng(i * 7 + h), m = k >= 8 ? this.civSkin(house(kindFor(k, this.S.civ, hr), hr, k, this.S.civ)) : buildModel(hut, i * 7 + h, {}); m.scale.setScalar(k >= 8 ? 1.35 : .5); m.position.set(x, yAt(x, z), z); m.rotation.y = -a + Math.PI / 2; g.add(m);
+      m.updateMatrixWorld(true); const bs = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()); foot.push({ x: t.x + x, z: t.z + z, hx: bs.x / 2, hz: bs.z / 2, a: m.rotation.y }); }
     if (k >= 7 && vl < 2) { const segs = 36, R = .74, im = new THREE.InstancedMesh(new THREE.CylinderGeometry(.014, .018, .2, 5), MAT.wood, segs), o = new THREE.Object3D(); let c = 0;
       for (let q = 3; q < segs; q++) { const a = q / segs * Math.PI * 2, x = Math.cos(a) * R, z = Math.sin(a) * R; o.position.set(x, yAt(x, z) + .08, z); o.rotation.set(0, 0, Math.sin(q * 5.1) * .08); o.updateMatrix(); im.setMatrixAt(c++, o.matrix); }
       im.count = c; im.castShadow = true; g.add(im); }
@@ -648,7 +677,7 @@ export class Game {
     const props = S.stage >= 7 ? ['basket', 'hoe', 'axe', 'bundle', null, null, S.stage >= 8 ? 'spear' : 'basket'] : S.stage >= 4 ? ['spear', 'spear', 'basket', null, gg.prop || 'fire'] : S.stage >= 2 ? ['stone', gg.prop || 'stone', null] : [null];
     const key = JSON.stringify(look) + this.cityIds().length;
     if (this.lookKey !== key) { this.people.forEach(p => this.E.scene.remove(p.g)); this.people = []; this.lookKey = key; }
-    const want = Math.min(this.E.mobile ? 14 : 22, S.pop), cities = this.cityIds().filter(i => this.viewLv(i) >= 1);
+    const want = Math.min(this.E.mobile ? 20 : 32, S.pop + 4), cities = this.cityIds().filter(i => this.viewLv(i) >= 1);
     while (this.people.length < want) {
       const k = this.people.length, rr = rng(k * 7919 + S.day * 13 + S.stage * 31 + 1);
       const g = buildPerson({ ...look, prop: props[(rr() * props.length) | 0] }, rr);
@@ -676,10 +705,12 @@ export class Game {
     const ems = [];
     (core.userData.emit || []).forEach(e => { const p = e.p.clone().multiplyScalar(core.scale.x / 1.3).add(g.position); ems.push(W.particles.add(p, e.kind, e.rate)); });
     const n = !info.hut || cl >= 2 ? 0 : info.n != null ? info.n + (k >= 1 ? 1 : 0) : Math.min(this.E.tier.city || 6, 1 + Math.round(k * .75));
+    const foot = [{ x: t.x, z: t.z, r: k >= 8 ? .42 : .3 }]; g.userData.foot = foot;
     for (let h = 0; h < n; h++) {
       const a = (Math.round(h * 6 / n) + .5) * Math.PI / 3, d = (k >= 8 ? .98 : .64) + (h % 2) * .04, x = Math.cos(a) * d, z = Math.sin(a) * d;
       const hr = rng(this.S.home * 13 + h * 7), m = this.civSkin(k >= 8 ? house(kindFor(k, this.S.civ, hr), hr, k, this.S.civ) : buildModel(info.hut, this.S.home * 13 + h * 7, {})); m.scale.setScalar(k >= 8 ? 1.42 + (h % 3) * .06 : .56 + (h % 3) * .04);
       m.position.set(x, yAt(x, z), z); m.rotation.y = -a + Math.PI / 2; g.add(m);
+      m.updateMatrixWorld(true); const bs = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()); foot.push({ x: t.x + x, z: t.z + z, hx: bs.x / 2, hz: bs.z / 2, a: m.rotation.y });
     }
     if (info.wall && cl < 2) {
       const R = k >= 8 ? 1.36 : .86, stone = info.wall >= 2, segs = Math.round(Math.PI * 2 * R / (stone ? .135 : .09)), gate = Math.round(segs / 16);
@@ -712,7 +743,9 @@ export class Game {
   updateBanner() {
     const el = this.banner; if (!el || !this.city) return;
     const t = this.T[this.S.home], v = this._bv || (this._bv = new THREE.Vector3());
-    this.S.towns.forEach((x, k) => { const el2 = this._tb && this._tb[k]; if (!el2) return; const tt = this.T[x.i]; v.set(tt.x, tt.h + 1, tt.z).project(this.E.camera); el2.style.opacity = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 ? '1' : '0'; el2.style.transform = `translate(${(v.x * .5 + .5) * this.E.w}px, ${(-v.y * .5 + .5) * this.E.h}px) translate(-50%, -100%)`; });
+    const now = performance.now(); if (!this._tsT || now - this._tsT > 900) { this._tsT = now; let b = 0; for (const q of ['.hud-top', '.goal']) { const e = $(q, this.ui); if (e) b = Math.max(b, e.getBoundingClientRect().bottom); } this._ts = b; }
+    const inView = () => { const py = (-v.y * .5 + .5) * this.E.h; return v.z < 1 && Math.abs(v.x) < 1.1 && py - 46 > (this._ts || 0) && py < this.E.h - 96; };
+    this.S.towns.forEach((x, k) => { const el2 = this._tb && this._tb[k]; if (!el2) return; const tt = this.T[x.i]; v.set(tt.x, tt.h + 1, tt.z).project(this.E.camera); el2.style.opacity = inView() ? '1' : '0'; el2.style.transform = `translate(${(v.x * .5 + .5) * this.E.w}px, ${(-v.y * .5 + .5) * this.E.h}px) translate(-50%, -100%)`; });
     if (this._ct && this.mp) { const cam = this.E.camera.position; for (const c of this._ct) { const p = this.mp.player(c.uid), tt = p && this.T[p.home ?? p.start]; if (!tt) continue;
       v.set(tt.x, Math.max(tt.h, 0) + 1.05, tt.z); const dd = v.distanceTo(cam); v.project(this.E.camera);
       const on = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
@@ -727,8 +760,8 @@ export class Game {
       }
       c.el.style.pointerEvents = 'auto'; } }
     v.set(t.x, t.h + 1.25, t.z).project(this.E.camera);
-    const vis = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
-    el.style.opacity = vis ? '1' : '0';
+    const vis = inView();
+    el.style.opacity = vis ? '1' : '0'; el.style.pointerEvents = vis ? '' : 'none';
     el.style.transform = `translate(${(v.x * .5 + .5) * this.E.w}px, ${(-v.y * .5 + .5) * this.E.h}px) translate(-50%, -100%)`;
   }
   renderBanner() {
@@ -786,7 +819,7 @@ export class Game {
     const c = this.E.controls.target, vw = this.map.big ? 9 : 6.4, vh = this.map.big ? 6.2 : 4.4; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 1.5; ctx.strokeRect(P(c.x) - r * vw / 2, P(c.z) - r * vh / 2, r * vw, r * vh);
   }
   homeTile() { const i = Object.keys(this.S.bld).find(k => this.S.bld[k] === 'tabor'); return this.T[i != null ? +i : (this.S.home ?? this.map.start)]; }
-  plazaR(i) { return i === this.S.home ? (this.S.stage >= 8 ? 1.4 : 1.04) : (this.S.stage >= 8 ? 1.12 : .96); }
+  plazaR(i) { const k = this.S.stage; return i === this.S.home ? (k >= 10 ? .98 : k >= 8 ? .84 : .72) : (k >= 8 ? .7 : .62); }
   walkable(x, z) { const u = this.tileAt(x, z); return !!u && BIOMES[u.b].land && this.heightAt(x, z) > .03; }
   cityNav(i) { const t = this.T[i], L = Math.max(1, this.viewLv(i)), gR = groundR(L); return { i, x: t.x, z: t.z, L, gR, roads: L >= 2, plaza: this.plazaR(i) }; }
   navPt(c, k, r) { const a = k * Math.PI / 3; return [c.x + Math.cos(a) * r, c.z + Math.sin(a) * r]; }
@@ -811,13 +844,39 @@ export class Game {
     }
     let prev = [pos.x, pos.z];
     for (const pt of pts) { for (let s = 1; s <= 4; s++) { const x = prev[0] + (pt[0] - prev[0]) * s / 4, z = prev[1] + (pt[1] - prev[1]) * s / 4; if (!this.walkable(x, z)) return false; } prev = pt; }
+    if (this.inFoot(d[0], d[1], .05)) return false;
     p.path = pts; p.field = !!d[4]; return true;
+  }
+  collectFoot() {
+    const F = [], add = (list, ox = 0, oz = 0) => { for (const o of list || []) F.push({ ...o, x: o.x + ox, z: o.z + oz, R: o.r != null ? o.r : Math.hypot(o.hx, o.hz) }); };
+    for (const d of this.districts.values()) add(d.g.userData.foot);
+    if (this.city) add(this.city.userData.foot);
+    const RB = { polje: 0, kanal: 0, naselje: 0, tabor: 0 };
+    for (const [i, m] of this.models) { if (!m) continue; if (m.userData.foot) { add(m.userData.foot); continue; }
+      const b = this.S.bld[i]; if (!b || RB[b] === 0 || i === this.S.home) continue; const u = this.T[i]; F.push({ x: u.x, z: u.z, r: .34, R: .34 }); }
+    this._foot = F;
+  }
+  inFoot(x, z, pad = .03) {
+    for (const o of this._foot || []) { const dx = x - o.x, dz = z - o.z; if (dx * dx + dz * dz > (o.R + pad) ** 2) continue;
+      if (o.r != null) return true; const c = Math.cos(o.a), s = Math.sin(o.a); if (Math.abs(dx * c - dz * s) < o.hx + pad && Math.abs(dx * s + dz * c) < o.hz + pad) return true; }
+    return false;
+  }
+  pushOut(pos, pad = .03) {
+    let hit = false;
+    for (const o of this._foot || []) { const dx = pos.x - o.x, dz = pos.z - o.z; if (dx * dx + dz * dz > (o.R + pad) ** 2) continue;
+      if (o.r != null) { const d = Math.hypot(dx, dz), m = o.r + pad; if (d < m) { const k = d > 1e-5 ? m / d : 0; pos.x = o.x + (d > 1e-5 ? dx * k : m); pos.z = o.z + dz * k; hit = true; } continue; }
+      const c = Math.cos(o.a), s = Math.sin(o.a), u = dx * c - dz * s, v = dx * s + dz * c, ex = o.hx + pad, ez = o.hz + pad;
+      if (Math.abs(u) < ex && Math.abs(v) < ez) { let nu = u, nv = v; if (ex - Math.abs(u) < ez - Math.abs(v)) nu = (u < 0 ? -1 : 1) * ex; else nv = (v < 0 ? -1 : 1) * ez;
+        pos.x = o.x + nu * c + nv * s; pos.z = o.z - nu * s + nv * c; hit = true; } }
+    return hit;
   }
   updatePeople(dt, t) {
     this.updateBanner(); this._mt = (this._mt || 0) + dt; if (this._mt > .4) { this._mt = 0; this.drawMini(); }
+    this._ft = (this._ft ?? 9) + dt; if (this._ft > 2) { this._ft = 0; this.collectFoot(); }
     const cs = this.cityIds(), st = this.S.stage, cam = this.E.camera.position;
+    const tg = this.E.controls ? this.E.controls.target : cam, pS = clamp(.92 + Math.hypot(cam.x - tg.x, cam.y - tg.y, cam.z - tg.z) * .045, 1, 1.38);
     for (const p of this.people) {
-      const pos = p.g.position;
+      const pos = p.g.position; if (p.g.scale.x !== pS) p.g.scale.setScalar(pS);
       if (!cs.includes(p.city)) p.city = cs[0];
       const far = (pos.x - cam.x) ** 2 + (pos.z - cam.z) ** 2 > 900;
       if (!p.path) {
@@ -834,6 +893,7 @@ export class Game {
         continue; }
       const step = Math.min(d, p.speed * dt);
       pos.x += dx / d * step; pos.z += dz / d * step;
+      if (this.pushOut(pos)) { p.stuck = (p.stuck || 0) + dt; if (p.stuck > 1.2) { p.stuck = 0; p.path = null; p.wait = .4; } } else p.stuck = 0;
       pos.y += (this.heightAt(pos.x, pos.z) - pos.y) * Math.min(1, dt * 12);
       let da = Math.atan2(dx, dz) - p.g.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); p.g.rotation.y += da * Math.min(1, dt * 8);
       if (!far) animatePerson(p.g, t + p.ph, true);
@@ -867,6 +927,7 @@ export class Game {
       if (uid === mp.me || !Array.isArray(p.cities)) continue;
       const ids = p.cities.map(c => c[0]).filter(i => this.T[i] && this.viewLv(i) >= 1);
       const bt = Object.entries(R.blds).filter(([j, d]) => d.uid === uid && !ids.includes(+j)).map(([j]) => this.T[+j]).filter(Boolean);
+      this.flattenAt(p.cities.map(c => c[0]).filter(i => this.T[i] && this.viewLv(i) >= 1).map(i => ['o' + i, this.T[i].x, this.T[i].z, groundR(Math.max(1, this.viewLv(i))) * 1.02]));
       for (const [i] of p.cities) {
         const t = this.T[i], L = t ? this.viewLv(i) : 0; if (!t || L < 2) continue;
         const k = 'o' + uid + ':' + i, key = [L, p.stage || 0, p.civ || '', this.E.tierKey, bt.length].join(':'); want.add(k);
@@ -1110,6 +1171,7 @@ export class Game {
       return res;
     }, 'quiz');
     if (r.earned) { this.S.k = Math.round((this.S.k + r.earned) * 10) / 10; }
+    if (!r.aborted && ids.length) aiFill(ids, this.stage.name);
     const dl = this.S.dl || (this.S.dl = { ok: 0, n: 0 }); dl.ok += (r.firstOk || 0) + Math.round((r.fixed || 0) * .5); dl.n += r.first || 0;
     if (this.S.cool.length && cfg.relearn !== false) this.S.cool = this.S.cool.filter(id => !ids.includes(id) || r.missed.includes(id));
     this.checkResearch(); this.claimQuests();
@@ -1615,7 +1677,7 @@ export class Game {
         else if (m === 'board') go(() => this.board());
         else if (m === 'ver') go(() => this.versions());
         else if (m === 'help') go(() => this.intro());
-        else if (m === 'lang') setLang(EN ? 'sl' : 'en');
+        else if (m === 'lang') this.switchLang();
         else if (m === 'gfx') go(() => this.gfxMenu());
         else if (m === 'mp') go(() => this.lobby());
         else if (m === 'snd') { this.E.muted = !this.E.muted; store.set('mute', this.E.muted); b.querySelector('small').textContent = this.E.muted ? 'off' : 'on'; }
@@ -1672,18 +1734,26 @@ export class Game {
       box.querySelector('.ibtn').onclick = () => close(0);
     }, 'menu');
   }
+  resPulse(v) {
+    const old = this._rv; this._rv = v; if (!old) return;
+    for (const k of Object.keys(v)) { const d = v[k] - old[k]; if (!d) continue;
+      const el = $('.r--' + k, this.ui); if (!el) continue;
+      el.classList.remove('is-up', 'is-down'); void el.offsetWidth; el.classList.add(d > 0 ? 'is-up' : 'is-down');
+      const f = document.createElement('i'); f.className = 'r__fly' + (d < 0 ? ' is-neg' : ''); f.textContent = (d > 0 ? '+' : '−') + fmt(Math.abs(d)); el.appendChild(f); setTimeout(() => f.remove(), 1400); }
+  }
   renderHUD() {
     const S = this.S, stg = this.stage, prod = this.production(), HV = this.harvestNow(), FG = this.forgotList();
     const et = $('.endturn small', this.ui); if (et) et.textContent = `harvest ${pct(HV.h)}`;
     const era = S.stage <= 6 ? 'kamen' : S.stage <= 8 ? 'kovine' : S.stage <= 10 ? 'starivek' : 'zgod';
     if (document.body.dataset.era !== era) document.body.dataset.era = era;
     if (this.E.eraLook !== S.stage && this.E.setEraLook) this.E.setEraLook(S.stage);
-    $('.era-chip__k', this.ui).textContent = stg.era; $('.era-chip__n', this.ui).textContent = stg.name;
+    $('.era-chip__k', this.ui).textContent = (stg.era !== stg.name ? stg.era + ' · ' : '') + tx(`${S.stage + 1}. od ${STAGES.length} dob`, `age ${S.stage + 1} of ${STAGES.length}`); $('.era-chip__n', this.ui).textContent = stg.name;
     $('.res', this.ui).innerHTML =
       `<span class="r r--k" title="Knowledge: only from correct answers">${ICON_K}<b>${fmt(S.k)}</b></span>` +
       `<span class="r r--z" title="Supplies: tomorrow’s harvest ${pct(HV.h)}">${ic('z')}<b>${Math.floor(S.z)}</b><small>+${fmt(Math.floor(prod * HV.h))}</small></span>` +
       `<span class="r r--ljudje" title="People">${ic('ljudje')}<b>${S.pop}</b><small>/${this.capacity()}</small></span>` +
       `<span class="r r--army" title="Army">${ic('sword')}<b>${S.army}</b></span>`;
+    this.resPulse({ k: S.k, z: Math.floor(S.z), ljudje: S.pop, army: S.army });
     const P = profile(), today = P.days[dayKey()] || { n: 0 }, sk = liveStreak(P), pool = this.unlocked(), due = dueIds(pool).length;
     $('.me', this.ui).innerHTML = `<span class="me__ring ring" style="--v:${clamp(today.n / DAILY_GOAL, 0, 1)}"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19"/><circle class="ring__v" cx="22" cy="22" r="19"/></svg>${ic('flame')}</span><b>${sk}</b>`;
     $('.me', this.ui).classList.toggle('is-hot', sk > 0 && P.lastDay === dayKey());
@@ -1709,17 +1779,16 @@ export class Game {
     }
     this.renderBanner(); this.drawMini(); this.renderTownBanners(); this._tb = [...this.ui.querySelectorAll('.cityb--town')];
     const nk = this.researchTarget(), notes = [];
-    if (FG.size) notes.push(['forgot', 'hammer', FG.size, `${FG.size} ${sl(FG.size, 'building works', 'buildings work', 'buildings work', 'buildings work')} at half power: review concepts`]);
-    if (due) notes.push(['learn', 'redo', due, `${due} ${sl(due, 'concept', 'concepts', 'concept is', 'concepts are')} due for review`]);
-    if (HV.ok < 20) notes.push(['learn', 'spark', '', `Harvest ${pct(HV.h)}: ${20 - HV.ok} correct answers to the maximum harvest`]);
-    if (nk) notes.push(['research', 'book', '', `Research: ${BUILD[nk].name}`]);
-    if (S.cool.length) notes.push(['cool', 'target', S.cool.length, 'Fix the council mistakes']);
-    if (!this.pdToday() && S.stage < STAGES.length - 1) notes.push(['vaje', 'spark', '', 'Today’s practice is waiting']);
-    if (S.gold > 0) notes.push(['city', 'spark', S.gold, `Golden age: ${S.gold} ${sl(S.gold, 'day', 'days', 'days', 'days')} left`]);
-    $('.notes', this.ui).innerHTML = notes.map(n => `<button class="note note--${n[0]}" data-a="${n[0]}" title="${esc(n[3])}">${ic(n[1])}${n[2] !== '' ? `<em>${n[2]}</em>` : ''}<span>${esc(n[3])}</span></button>`).join('');
-    $('.goal', this.ui).innerHTML = `<div class="goal__h"><button class="medal ring" data-a="vaje" title="Daily practice" style="--v:${clamp(this.pd().n / this.pdNeed(), 0, 1)}"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19"/><circle class="ring__v" cx="22" cy="22" r="19"/></svg><b>${this.pd().n}/${this.pdNeed()}</b></button><span class="goal__tt"><span class="kick">${this.pdToday() ? 'Practice done' : 'Daily practice'}${this.pdStreak() > 1 ? ` · streak ${this.pdStreak()} days` : ''}${this.pd().shield ? ` · shield ${this.pd().shield}` : ''}</span><b>${esc(stg.name)}</b><em>${esc(stg.year)}</em></span><button class="goal__tg" data-a="goal" aria-label="Goals">${ic('chev')}</button></div>
+    if (FG.size) notes.push(['forgot', 'hammer', FG.size, `${FG.size} ${sl(FG.size, 'building works', 'buildings work', 'buildings work', 'buildings work')} at half power: review concepts`, tx('Popravi', 'Repair')]);
+    if (due) notes.push(['learn', 'redo', due, `${due} ${sl(due, 'concept', 'concepts', 'concept is', 'concepts are')} due for review`, tx('Review', 'Review')]);
+    if (HV.ok < 20) notes.push(['learn', 'wheat', '', `Harvest ${pct(HV.h)}: ${20 - HV.ok} correct answers to the maximum harvest`, pct(HV.h)]);
+    if (nk) notes.push(['research', 'book', '', `Research: ${BUILD[nk].name}`, tx('Explore', 'Research')]);
+    if (S.cool.length) notes.push(['cool', 'target', S.cool.length, 'Fix the council mistakes', tx('Napake', 'Mistakes')]);
+    if (S.gold > 0) notes.push(['city', 'crown', S.gold, `Golden age: ${S.gold} ${sl(S.gold, 'day', 'days', 'days', 'days')} left`, tx('Zlata doba', 'Golden age')]);
+    $('.notes', this.ui).innerHTML = notes.map(n => `<button class="note note--${n[0]}" data-a="${n[0]}" title="${esc(n[3])}">${ic(n[1])}${n[2] !== '' ? `<em>${n[2]}</em>` : ''}<span>${esc(n[3])}</span><small>${esc(n[4])}</small></button>`).join('');
+    const pdT = this.pdToday(), pdL = this.pdNeed() - this.pd().n, lastSt = S.stage >= STAGES.length - 1;
+    $('.goal', this.ui).innerHTML = `<div class="goal__h"><button class="medal ring" data-a="vaje" title="Daily practice" style="--v:${clamp(this.pd().n / this.pdNeed(), 0, 1)}"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19"/><circle class="ring__v" cx="22" cy="22" r="19"/></svg><b>${this.pd().n}/${this.pdNeed()}</b></button><span class="goal__tt"><span class="kick">${lastSt ? esc(stg.name) : `Day ${Math.min(this.pd().n + (pdT ? 0 : 1), this.pdNeed())} of ${this.pdNeed()}`}</span><b>${pdT ? 'Practice done' : 'Daily practice'}</b><em>${this.pdStreak() > 1 ? `${ic('flame')}streak ${this.pdStreak()} days · ` : ''}${pdT ? `new age in ${pdL} ${sl(pdL, 'day', 'days', 'days', 'days')}` : '12 tasks · 6 min'}${this.pd().shield ? ` · ${ic('shield')}${this.pd().shield}` : ''}</em></span>${lastSt ? '' : pdT ? `<span class="goal__ok">${ic('check')}<b>New tomorrow</b></span>` : `<button class="goal__cta" data-a="vaje">${ic('play')}<b>Start</b></button>`}<button class="goal__tg" data-a="goal" aria-label="Goals">${ic('chev')}</button></div>
       <div class="goal__bar"><i style="width:${Math.round(Math.min(1, this.pd().n / this.pdNeed()) * 100)}%"></i></div>
-      ${S.stage < STAGES.length - 1 ? `<button class="gbtn ${this.pdToday() ? '' : 'gbtn--gold'} goal__vaje" data-a="vaje">${this.pdToday() ? 'Practice done · new tasks tomorrow' : `Start practice · 12 tasks`}</button>` : ''}
       ${this.researchHTML()}
       <ul>${goals.map(g => `<li class="${g[1] ? 'done' : ''}">${g[2] && !g[1] ? `<button class="goal__go" data-a="${g[2]}">${esc(g[0])}${ic('next')}</button>` : esc(g[0])}</li>`).join('')}</ul>`;
   }
