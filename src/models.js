@@ -4,6 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { detailMat } from './world.js';
 import { A, U, triMat } from './assets.js';
+if (typeof location !== 'undefined' && location.hostname === 'localhost') window.__A = A;
 import { clumpMat, crownGeo } from './foliage.js';
 import { rng, makeNoise, GLSL_NOISE } from './util.js';
 import { smithy, tabletHouse } from './houses.js';
@@ -90,7 +91,7 @@ function rockG(r, seed, flat = .7) {
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = .8 + N.n2(x * 20 + y * 7, z * 20) * .4; p.setXYZ(i, x * n, y * n * flat, z * n); }
   g.computeVertexNormals(); return g;
 }
-function log(g, len, r, x, y, z, ry, rz = Math.PI / 2) { return add(g, cyl(r, r * 1.08, len, 7), MAT.bark, x, y, z, 0, ry, rz); }
+function log(g, len, r, x, y, z, ry, rz = Math.PI / 2) { r *= .55; if (rz === Math.PI / 2 && Math.abs(y - r / .55) < 1e-6) y = r; return add(g, cyl(r, r * 1.08, len, 7), MAT.bark, x, y, z, 0, ry, rz); }
 const shadowTex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
   const gr = x.createRadialGradient(64, 64, 4, 64, 64, 64); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(.55, 'rgba(0,0,0,.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
@@ -101,7 +102,7 @@ function blob(g, r, x = 0, z = 0, o = .8) {
   m.position.set(x, .004, z); m.renderOrder = 1; g.add(m); return m;
 }
 function fire(g, x, y, z, s = 1, light) {
-  const f = new THREE.Group(); f.position.set(x, y, z); f.scale.setScalar(s); g.add(f);
+  s *= .7; const f = new THREE.Group(); f.position.set(x, y, z); f.scale.setScalar(s); g.add(f);
   const r = rng(Math.round(x * 100 + z * 37));
   prop(f, 'stone_fire_pit', .1, 0, 0, r() * 6);
   log(f, .17, .014, 0, .03, 0, .4); log(f, .17, .014, 0, .045, 0, 2.1); log(f, .15, .013, 0, .06, 0, 1.2);
@@ -117,10 +118,12 @@ function fire(g, x, y, z, s = 1, light) {
 
 export function prop(g, name, height, x, z, ry = 0, y = 0) {
   const M = A.models[name]; if (!M) return null;
+  if (!prop.real) height *= .4;
   const s = height / M.h, grp = new THREE.Group(); grp.position.set(x, y, z); grp.rotation.y = ry; grp.scale.setScalar(s);
   M.parts.forEach(p => { const m = new THREE.Mesh(p.geo, p.mat); m.castShadow = m.receiveShadow = true; grp.add(m); });
   g.add(grp); return grp;
 }
+export function propM(g, name, metres, x, z, ry = 0, y = 0) { prop.real = true; const o = prop(g, name, metres / 16, x, z, ry, y); prop.real = false; return o; }
 
 const B = {};
 
@@ -128,7 +131,7 @@ B.tabor = (r) => {
   const g = new THREE.Group();
   fire(g, 0, 0, 0, 1.1, true);
   for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2 + .3; log(g, .2, .028, Math.cos(a) * .3, .028, Math.sin(a) * .3, -a + Math.PI / 2); }
-  const lean = new THREE.Group(); lean.position.set(-.4, 0, -.32); lean.rotation.y = .6; g.add(lean);
+  const lean = new THREE.Group(); lean.position.set(-.4, 0, -.32); lean.rotation.y = .6; lean.scale.setScalar(.6); g.add(lean);
   for (let k = 0; k < 7; k++) add(lean, cyl(.012, .016, .46, 5), MAT.bark, -.18 + k * .06, .17, 0, -.55, 0, (r() - .5) * .1);
   add(lean, box(.48, .02, .3), MAT.leaves, 0, .2, .05, -.55 + Math.PI / 2 - Math.PI / 2, 0, 0);
   add(lean, cyl(.018, .018, .5, 6), MAT.bark, 0, .37, -.1, 0, 0, Math.PI / 2);
@@ -167,10 +170,10 @@ B.zavetje = (r) => {
     add(t, new THREE.PlaneGeometry(.12, .22), MAT.hideDark, .07, .12, .21, -.45, .6, 0);
     blob(t, .38);
   };
-  mk(-.12, -.05, 1, 0); mk(.3, .25, .75, 1.2);
-  add(g, cyl(.01, .01, .36, 5), MAT.wood, -.42, .18, .28); add(g, cyl(.01, .01, .36, 5), MAT.wood, -.18, .18, .38);
-  add(g, cyl(.008, .008, .3, 5), MAT.wood, -.3, .34, .33, 0, -.4, Math.PI / 2);
-  add(g, new THREE.PlaneGeometry(.22, .18), MAT.hide, -.3, .24, .33, 0, -.4 + Math.PI / 2 - Math.PI / 2, 0);
+  mk(-.12, -.05, .6, 0); mk(.22, .2, .48, 1.2);
+  add(g, cyl(.006, .006, .12, 5), MAT.wood, -.38, .06, .28); add(g, cyl(.006, .006, .12, 5), MAT.wood, -.26, .06, .33);
+  add(g, cyl(.005, .005, .14, 5), MAT.wood, -.32, .115, .305, 0, -.4, Math.PI / 2);
+  add(g, new THREE.PlaneGeometry(.12, .08), MAT.hide, -.32, .075, .305, 0, -.4 + Math.PI / 2 - Math.PI / 2, 0);
   return g;
 };
 B.delavnica = (r) => {
@@ -179,12 +182,12 @@ B.delavnica = (r) => {
   add(g, rockG(.1, 22, .6), MAT.stone, .3, .04, .12);
   log(g, .3, .045, -.25, .045, .18, .8);
   for (let k = 0; k < 5; k++) {
-    const ax = new THREE.SphereGeometry(.04, 7, 5); ax.scale(.65, .25, 1.15);
-    const p = ax.attributes.position; for (let i = 0; i < p.count; i++) if (p.getZ(i) > 0) p.setX(i, p.getX(i) * (1 - p.getZ(i) * 12));
+    const ax = new THREE.SphereGeometry(.014, 7, 5); ax.scale(.65, .25, 1.15);
+    const p = ax.attributes.position; for (let i = 0; i < p.count; i++) if (p.getZ(i) > 0) p.setX(i, p.getX(i) * (1 - p.getZ(i) * 34));
     ax.computeVertexNormals();
-    add(g, ax, MAT.stoneLight, -.1 + k * .07, .13 + (k % 2) * .01, -.02 + (k % 2) * .04, 0, r() * 3, 0);
+    add(g, ax, MAT.stoneLight, -.06 + k * .03, .118 + (k % 2) * .004, -.02 + (k % 2) * .03, 0, r() * 3, 0);
   }
-  for (let k = 0; k < 26; k++) add(g, new THREE.TetrahedronGeometry(.012 + r() * .012), MAT.stoneLight, (r() - .5) * .55, .008, (r() - .5) * .55, r() * 3, r() * 3, 0, false);
+  for (let k = 0; k < 26; k++) add(g, new THREE.TetrahedronGeometry(.004 + r() * .005), MAT.stoneLight, (r() - .5) * .55, .008, (r() - .5) * .55, r() * 3, r() * 3, 0, false);
   add(g, rockG(.035, 23, .9), MAT.stone, .12, .14, .05);
   prop(g, 'wicker_basket_02', .12, .32, -.25, .3);
   blob(g, .5);
@@ -194,8 +197,8 @@ B.ognjisce = (r) => {
   const g = new THREE.Group();
   fire(g, 0, 0, 0, 1.35, true);
   for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2 + .4; log(g, .24, .03, Math.cos(a) * .36, .03, Math.sin(a) * .36, -a + Math.PI / 2); }
-  add(g, cyl(.008, .008, .34, 5), MAT.woodDark, -.13, .16, 0, 0, 0, .25); add(g, cyl(.008, .008, .34, 5), MAT.woodDark, .13, .16, 0, 0, 0, -.25);
-  add(g, cyl(.006, .006, .3, 5), MAT.woodDark, 0, .3, 0, 0, 0, Math.PI / 2);
+  add(g, cyl(.005, .005, .13, 5), MAT.woodDark, -.07, .062, 0, 0, 0, .25); add(g, cyl(.005, .005, .13, 5), MAT.woodDark, .07, .062, 0, 0, 0, -.25);
+  add(g, cyl(.004, .004, .17, 5), MAT.woodDark, 0, .118, 0, 0, 0, Math.PI / 2);
   for (let k = 0; k < 6; k++) log(g, .3, .022, .42, .02 + (k % 3) * .04, -.3 + (k / 3 | 0) * .05, 0, Math.PI / 2);
   prop(g, 'dry_branches_medium_01', .14, -.42, .22, .4); prop(g, 'carved_wooden_plate', .03, .26, .3, 0); prop(g, 'wicker_basket_02', .12, -.34, -.3, 1);
   blob(g, .6);
@@ -215,7 +218,7 @@ B.koca = (r) => {
     blob(h, .4);
   };
   mk(-.15, -.1, 1, 0); mk(.28, .22, .75, 2);
-  add(g, cyl(.01, .012, .5, 5), MAT.wood, .35, .25, -.3); add(g, new THREE.ConeGeometry(.02, .05, 5), MAT.stoneLight, .35, .52, -.3);
+  add(g, cyl(.004, .005, .15, 5), MAT.wood, .35, .075, -.3); add(g, new THREE.ConeGeometry(.007, .018, 5), MAT.stoneLight, .35, .159, -.3);
   return g;
 };
 B.svetisce = (r) => {
@@ -263,8 +266,8 @@ B.polje = (r) => {
   const soil = new THREE.CylinderGeometry(.86, .86, .02, 6); soil.rotateY(Math.PI / 6);
   add(g, soil, MAT.soil, 0, .005, 0, 0, 0, 0, false);
   for (let k = 0; k < 10; k++) add(g, box(1.4, .025, .04), MAT.soil, 0, .02, -.7 + k * .155, 0, 0, 0, false);
-  const n = 1150, stalk = new THREE.CylinderGeometry(.0028, .0038, .16, 4).translate(0, .08, 0);
-  const head = new THREE.CylinderGeometry(.0055, .0035, .05, 6).translate(0, .18, 0);
+  const n = 2600, stalk = new THREE.CylinderGeometry(.0014, .0019, .055, 4).translate(0, .0275, 0);
+  const head = new THREE.CylinderGeometry(.0028, .0018, .017, 6).translate(0, .062, 0);
   const iS = new THREE.InstancedMesh(stalk, MAT.wheatGreen, n), iH = new THREE.InstancedMesh(head, MAT.wheat, n);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3();
   let c = 0;
@@ -276,9 +279,10 @@ B.polje = (r) => {
   }
   iS.count = iH.count = c; iS.castShadow = iH.castShadow = true; iS.receiveShadow = iH.receiveShadow = true;
   g.add(iS, iH);
-  add(g, cyl(.008, .008, .34, 5), MAT.wood, .45, .17, -.2); add(g, cyl(.006, .006, .2, 5), MAT.wood, .45, .26, -.2, 0, 0, Math.PI / 2);
-  add(g, new THREE.ConeGeometry(.06, .14, 7), MAT.cloth, .45, .19, -.2); add(g, new THREE.SphereGeometry(.03, 8, 6), MAT.thatch, .45, .33, -.2);
-  for (let k = 0; k < 3; k++) add(g, new THREE.ConeGeometry(.05, .14, 9), MAT.thatch, -.55 + k * .08, .07, .45);
+  const sc = new THREE.Group(); sc.position.set(.45, 0, -.2); sc.scale.setScalar(.38); g.add(sc);
+  add(sc, cyl(.008, .008, .34, 5), MAT.wood, 0, .17, 0); add(sc, cyl(.006, .006, .2, 5), MAT.wood, 0, .26, 0, 0, 0, Math.PI / 2);
+  add(sc, new THREE.ConeGeometry(.06, .14, 7), MAT.cloth, 0, .19, 0); add(sc, new THREE.SphereGeometry(.03, 8, 6), MAT.thatch, 0, .33, 0);
+  for (let k = 0; k < 4; k++) add(g, new THREE.ConeGeometry(.02, .07, 9), MAT.thatch, -.55 + k * .04, .035, .45);
   prop(g, 'wicker_basket_01', .09, -.3, .55, .2); prop(g, 'wicker_basket_02', .1, -.18, .58, 1.4);
   return g;
 };
@@ -310,13 +314,14 @@ B.rudnik = (r) => {
   add(g, hill, MAT.stone, -.08, 0, -.12);
   add(g, box(.2, .2, .1), MAT.dark, -.08, .1, .24);
   add(g, box(.03, .26, .03), MAT.wood, -.2, .13, .3); add(g, box(.03, .26, .03), MAT.wood, .04, .13, .3); add(g, box(.3, .035, .04), MAT.wood, -.08, .27, .3);
-  for (let k = 0; k < 7; k++) add(g, box(.16, .012, .025), MAT.woodDark, -.08, .006, .38 + k * .07, 0, 0, 0, false);
-  add(g, box(.008, .01, .5), MAT.iron, -.13, .014, .58, 0, 0, 0, false); add(g, box(.008, .01, .5), MAT.iron, -.03, .014, .58, 0, 0, 0, false);
-  add(g, rbox(.13, .07, .17, .01), MAT.wood, -.08, .065, .6);
-  for (let k = 0; k < 6; k++) add(g, rockG(.025, k + 120, .9), k % 2 ? MAT.copper : MAT.bronze, -.08 + (r() - .5) * .08, .11, .6 + (r() - .5) * .1);
-  for (let k = 0; k < 4; k++) add(g, cyl(.016, .016, .01, 8), MAT.iron, -.08 + (k % 2 ? .07 : -.07), .025, .54 + (k > 1 ? .12 : 0), 0, 0, Math.PI / 2);
+  const tr = new THREE.Group(); tr.position.set(-.08, 0, .32); tr.scale.setScalar(.45); g.add(tr);
+  for (let k = 0; k < 9; k++) add(tr, box(.16, .012, .025), MAT.woodDark, 0, .006, .06 + k * .07, 0, 0, 0, false);
+  add(tr, box(.008, .01, .62), MAT.iron, -.05, .014, .34, 0, 0, 0, false); add(tr, box(.008, .01, .62), MAT.iron, .05, .014, .34, 0, 0, 0, false);
+  add(tr, rbox(.13, .07, .17, .01), MAT.wood, 0, .065, .4);
+  for (let k = 0; k < 6; k++) add(tr, rockG(.025, k + 120, .9), k % 2 ? MAT.copper : MAT.bronze, (r() - .5) * .08, .11, .4 + (r() - .5) * .1);
+  for (let k = 0; k < 4; k++) add(tr, cyl(.016, .016, .01, 8), MAT.iron, k % 2 ? .07 : -.07, .025, .34 + (k > 1 ? .12 : 0), 0, 0, Math.PI / 2);
   for (let k = 0; k < 7; k++) add(g, rockG(.04, k + 140), k % 3 ? MAT.stone : MAT.copper, .3 + (r() - .5) * .2, .02, .1 + (r() - .5) * .3);
-  add(g, cyl(.006, .006, .2, 4), MAT.wood, .2, .05, .35, 0, 0, 1.2); add(g, new THREE.ConeGeometry(.012, .07, 4), MAT.iron, .29, .09, .35, 0, 0, -.4);
+  add(g, cyl(.003, .003, .06, 4), MAT.wood, .2, .015, .35, 0, 0, 1.2); add(g, new THREE.ConeGeometry(.005, .025, 4), MAT.iron, .228, .027, .35, 0, 0, -.4);
   blob(g, .6);
   return g;
 };
@@ -336,7 +341,7 @@ B.kovacnica = (r) => {
   add(roof, box(.98, .03, .4), MAT.thatch, 0, .06, -.17, .32, 0, 0); add(roof, box(.98, .03, .4), MAT.thatch, 0, .06, .17, -.32, 0, 0);
   add(roof, cyl(.014, .014, 1, 6), MAT.woodDark, 0, .12, 0, 0, 0, Math.PI / 2);
   for (let k = 0; k < 4; k++) add(g, box(.07, .02, .03), MAT.bronze, .32, .012 + (k > 1 ? .02 : 0), -.2 + (k % 2) * .04);
-  prop(g, 'brass_pot_01', .07, .1, -.22, 0); prop(g, 'wooden_crate_01', .1, -.46, -.42, .3); prop(g, 'wooden_barrels_01', .2, .52, .4, 1);
+  prop(g, 'brass_pot_01', .07, .1, -.22, 0); prop(g, 'wooden_crate_01', .1, -.46, -.42, .3); prop(g, 'Barrel_01', .14, .52, .4, 1);
   blob(g, .65);
   return g;
 };
@@ -419,7 +424,7 @@ B.stolp = (r) => {
   blob(g, .7);
   return g;
 };
-B.kovacnica = (r) => { const g = smithy(r); prop(g, 'wooden_barrels_01', .2, .56, .42, 1); prop(g, 'wooden_crate_01', .1, -.5, -.42, .3); blob(g, .7); return g; };
+B.kovacnica = (r) => { const g = smithy(r); prop(g, 'Barrel_01', .14, .56, .42, 1); prop(g, 'wooden_crate_01', .1, -.5, -.42, .3); blob(g, .7); return g; };
 B.muzej = (r) => { const g = museum(); prop(g, 'antique_ceramic_vase_01', .1, -.4, .5, 0); prop(g, 'brass_pot_01', .07, .4, .5, 0); blob(g, .75); return g; };
 B.stolp = (r) => { const g = timeTower(); blob(g, .7); return g; };
 B.kanal = (r, ctx) => { const g = canal(r, ctx && ctx.dir != null ? ctx.dir : 0); prop(g, 'wooden_bucket_01', .08, .38, -.12, 0); return g; };

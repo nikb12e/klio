@@ -105,6 +105,14 @@ export const CIVS = {
 };
 
 export const VERSIONS = [
+  { v: '3.21.1', date: '29. 11. 2026', title: 'True size proportions',
+    items: [
+      '<b>One scale for the whole world.</b> Everything now uses the same scale, one unit is about 16 metres: people are about 1.7 m tall, house doors about 1.8 m and town walls about 5 m. People, animals and props used to be about three times too big compared to the houses.',
+      '<b>Animals and props.</b> A red deer is about 1.9 m tall to the head and a sheep about 0.85 m. Barrels, crates, buckets, benches, stools and ladders have real sizes, including the props in buildings and at market stalls.',
+      '<b>Plants and fields.</b> Grass grows up to about a metre, flowers about half a metre, bushes about 2.5 m, ferns and stumps about a metre, so there are now twice as many bushes and ferns. Wheat is about a metre tall and denser, and the scarecrow about 2 m.',
+      '<b>Camps and the mine.</b> Log seats, the hearth, hide tents, the windbreak, hand axes, spits and the mine cart and rails are scaled down to real sizes.',
+      '<b>Walking and camera.</b> People walk at about 1.5 m/s, deer and sheep more slowly. You can now zoom the camera in twice as close as before to see people up close.',
+    ] },
   { v: '3.21', date: '29. 11. 2026', title: 'Tasks without repetition, denser towns and a clearer interface',
     items: [
       '<b>Tasks no longer repeat.</b> Klio remembers on your device which tasks you have already seen and when, and picks the ones you have not solved yet or have not seen for a long time first. Every concept in the notes also gets new forms: choose the right question, true or false and type the answer. After every practice the AI tops up the collection with new tasks.',

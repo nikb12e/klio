@@ -6,7 +6,7 @@ import { house, kindFor } from './houses.js';
 import { TIERS, TIER_ORDER, autoTier, gpuName } from './main.js';
 import { BIOMES, multiStarts } from './map.js';
 import { buildModel, buildPerson, animatePerson, MAT, bake } from './models.js';
-if (typeof location !== 'undefined' && location.hostname === 'localhost') window.__P = { buildPerson, animatePerson };
+if (typeof location !== 'undefined' && location.hostname === 'localhost') window.__P = { buildPerson, animatePerson, house, kindFor, buildModel, THREE, MAT };
 import { aiFill, AI_SETTINGS, aiStatus, aiSettings } from './ai.js';
 import { bump, renderQuestion, runSession, grade, store, mastery, cardBy, st, profile, buildQueue, dueIds, weakIds, newIds, nextDue, weakTopics, levelOf, avgR, ICON_K, fmt, hasQ } from './quiz.js';
 import { rank, liveStreak, human, DAILY_GOAL, dayKey, strength } from './srs.js';
@@ -15,6 +15,7 @@ import { chronicleHTML } from './chronicle.js';
 import { user, logout, pushLeague, fetchLeague } from './auth.js';
 import { PAL, GOLD } from './mp.js';
 import { LANG, EN, OSS, BASE, setLang, savedLang, keepLang, tx } from './lang.js';
+export const PSC = .32;
 const hexOfVal = v => v >= 250 ? GOLD : PAL[Math.max(0, Math.min(11, Math.round((v - 40) / 16)))];
 const ago = t => { if (!t) return 'unknown'; const m = (Date.now() - t) / 6e4, v = m < 60 ? Math.max(1, Math.round(m)) + ' min' : m < 1440 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' days'; return EN ? v + ' ago' : 'pred ' + v; };
 
@@ -422,9 +423,9 @@ export class Game {
     const S = this.S, t = this.T[i], h = this.homeTile();
     this.pay(cost);
     const far = this.sharp(), rad = far ? 3 : 2;
-    const men = [0, 1].map(k => { const p = buildPerson({ h: 1.08, lean: 0, leg: .5, arm: .38, w: 4.4, stage: S.stage, civ: S.stage >= 10 ? S.civ : null, tunic: S.stage >= 6, fur: S.stage <= 2, brow: S.stage >= 3 && S.stage <= 5, prop: S.stage >= 4 ? 'spear' : null }, rng(k + S.day)); p.position.set(h.x + k * .1, h.h, h.z); this.E.scene.add(p); return p; });
+    const men = [0, 1].map(k => { const p = buildPerson({ h: 1.08, lean: 0, leg: .5, arm: .38, w: 4.4, stage: S.stage, civ: S.stage >= 10 ? S.civ : null, tunic: S.stage >= 6, fur: S.stage <= 2, brow: S.stage >= 3 && S.stage <= 5, prop: S.stage >= 4 ? 'spear' : null }, rng(k + S.day)); p.scale.setScalar(PSC); p.position.set(h.x + k * .1, h.h, h.z); this.E.scene.add(p); return p; });
     const dur = Math.min(4.5, 1.4 + Math.hypot(t.x - h.x, t.z - h.z) * .12);
-    await new Promise(done => this.E.tween(dur, q => { men.forEach((p, k) => { const x = h.x + (t.x - h.x) * q + k * .12, z = h.z + (t.z - h.z) * q; p.position.set(x, this.heightAt(x, z), z); p.rotation.y = Math.atan2(t.x - h.x, t.z - h.z); animatePerson(p, performance.now() / 650 + k, true); }); if (q >= 1) done(); }));
+    await new Promise(done => this.E.tween(dur, q => { men.forEach((p, k) => { const x = h.x + (t.x - h.x) * q + k * .05, z = h.z + (t.z - h.z) * q; p.position.set(x, this.heightAt(x, z), z); p.rotation.y = Math.atan2(t.x - h.x, t.z - h.z); animatePerson(p, performance.now() / 650 + k, true); }); if (q >= 1) done(); }));
     men.forEach(p => this.E.scene.remove(p));
     for (const u of this.T) if (hexDist(u, t) <= rad && !S.rev.includes(u.i)) { S.rev.push(u.i); this.world.reveal(u.i); this.placeFind(u.i); }
     this.E.sfx('reveal'); this.checkDiscover(); this.toast(far ? 'The scouts returned and saw far and wide.' : 'The scouts are back. After 5 correct answers in a day they see further.');
@@ -677,14 +678,14 @@ export class Game {
     const props = S.stage >= 7 ? ['basket', 'hoe', 'axe', 'bundle', null, null, S.stage >= 8 ? 'spear' : 'basket'] : S.stage >= 4 ? ['spear', 'spear', 'basket', null, gg.prop || 'fire'] : S.stage >= 2 ? ['stone', gg.prop || 'stone', null] : [null];
     const key = JSON.stringify(look) + this.cityIds().length;
     if (this.lookKey !== key) { this.people.forEach(p => this.E.scene.remove(p.g)); this.people = []; this.lookKey = key; }
-    const want = Math.min(this.E.mobile ? 20 : 32, S.pop + 4), cities = this.cityIds().filter(i => this.viewLv(i) >= 1);
+    const want = Math.min(this.E.mobile ? 24 : 36, S.pop + 6), cities = this.cityIds().filter(i => this.viewLv(i) >= 1);
     while (this.people.length < want) {
       const k = this.people.length, rr = rng(k * 7919 + S.day * 13 + S.stage * 31 + 1);
       const g = buildPerson({ ...look, prop: props[(rr() * props.length) | 0] }, rr);
-      const city = cities[k % cities.length], c = this.cityNav(city), speed = .19 + rr() * .07;
+      const city = cities[k % cities.length], c = this.cityNav(city), speed = .075 + rr() * .03;
       let pt = null; for (let q = 0; q < 12 && !pt; q++) { const d = this.navDest(c, rr); if (this.walkable(d[0], d[1])) pt = d; }
       pt = pt || this.navPt(c, rr() * 6, c.plaza);
-      g.position.set(pt[0], this.heightAt(pt[0], pt[1]), pt[1]); g.rotation.y = rr() * 6.28; g.userData.f = speed * 26;
+      g.scale.setScalar(PSC); g.position.set(pt[0], this.heightAt(pt[0], pt[1]), pt[1]); g.rotation.y = rr() * 6.28; g.userData.f = speed / PSC * 26;
       this.E.scene.add(g); this.people.push({ g, city, path: null, wait: rr() * 4, speed, ph: rr() * 20, mode: ['idle', 'talk', 'work', 'idle'][k % 4] });
     }
     while (this.people.length > want) this.E.scene.remove(this.people.pop().g);
@@ -874,9 +875,8 @@ export class Game {
     this.updateBanner(); this._mt = (this._mt || 0) + dt; if (this._mt > .4) { this._mt = 0; this.drawMini(); }
     this._ft = (this._ft ?? 9) + dt; if (this._ft > 2) { this._ft = 0; this.collectFoot(); }
     const cs = this.cityIds(), st = this.S.stage, cam = this.E.camera.position;
-    const tg = this.E.controls ? this.E.controls.target : cam, pS = clamp(.92 + Math.hypot(cam.x - tg.x, cam.y - tg.y, cam.z - tg.z) * .045, 1, 1.38);
     for (const p of this.people) {
-      const pos = p.g.position; if (p.g.scale.x !== pS) p.g.scale.setScalar(pS);
+      const pos = p.g.position;
       if (!cs.includes(p.city)) p.city = cs[0];
       const far = (pos.x - cam.x) ** 2 + (pos.z - cam.z) ** 2 > 900;
       if (!p.path) {

@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng, worldToHex } from './util.js';
 
 const col = (g, hex) => { const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g; };
+const AS = .3;
 const part = (geo, hex, [x, y, z], [rx, ry, rz] = [0, 0, 0], [sx, sy, sz] = [1, 1, 1]) => { geo.scale(sx, sy, sz); geo.rotateX(rx); geo.rotateY(ry); geo.rotateZ(rz); geo.translate(x, y, z); return col(geo.index ? geo.toNonIndexed() : geo, hex); };
 
 const shade = (geo, top, belly, leg = 0, split = .5) => {
@@ -102,7 +103,7 @@ export class Animals {
   spawn(kind, c) {
     const K = this.kinds[kind]; if (K.list.length >= K.im.instanceMatrix.count) return;
     const a = this.r() * 6.28, d = Math.sqrt(this.r()) * c.rad;
-    K.list.push({ c, x: c.x + Math.cos(a) * d, z: c.z + Math.sin(a) * d, ang: this.r() * 6.28, tx: null, tz: null, wait: this.r() * 4, ph: this.r() * 6.28, sp: kind === 'sheep' ? .09 : .16 + this.r() * .05, s: kind === 'stag' ? 1.08 : kind === 'sheep' ? .9 + this.r() * .2 : .9 + this.r() * .15 });
+    K.list.push({ c, x: c.x + Math.cos(a) * d, z: c.z + Math.sin(a) * d, ang: this.r() * 6.28, tx: null, tz: null, wait: this.r() * 4, ph: this.r() * 6.28, sp: kind === 'sheep' ? .035 : .07 + this.r() * .03, s: AS * (kind === 'stag' ? 1.08 : kind === 'sheep' ? .95 + this.r() * .15 : .9 + this.r() * .15) });
   }
   setFlocks(tiles) {
     const key = tiles.join(','); if (key === this.flocks) return; this.flocks = key;
@@ -122,14 +123,14 @@ export class Animals {
           if (a.tx == null) { const zc = this.inCity(a.c.x, a.c.z); if (zc) { const dx0 = a.c.x - zc.x, dz0 = a.c.z - zc.z, l = Math.hypot(dx0, dz0) || 1; a.c = { x: zc.x + dx0 / l * (zc.r + 1), z: zc.z + dz0 / l * (zc.r + 1), rad: a.c.rad }; }
             for (let k = 0; k < 6; k++) { const ang = this.r() * 6.28, d = Math.sqrt(this.r()) * a.c.rad, x = a.c.x + Math.cos(ang) * d, z = a.c.z + Math.sin(ang) * d; if (this.ok(x, z)) { a.tx = x; a.tz = z; break; } } if (a.tx == null) { a.wait = 1; continue; } }
           const dx = a.tx - a.x, dz = a.tz - a.z, dist = Math.hypot(dx, dz);
-          if (dist < .02) { a.tx = null; a.wait = 2 + this.r() * 5; }
+          if (dist < .01) { a.tx = null; a.wait = 2 + this.r() * 5; }
           else { const st = Math.min(dist, a.sp * dt); a.x += dx / dist * st; a.z += dz / dist * st; const ta = Math.atan2(-dz, dx); let da = ta - a.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); a.ang += da * Math.min(1, dt * 5); }
         }
         if (K !== this.kinds.sheep) { const zc = this.inCity(a.x, a.z); if (zc) { const dx0 = a.x - zc.x, dz0 = a.z - zc.z, l = Math.hypot(dx0, dz0) || 1; a.x = zc.x + dx0 / l * (zc.r + .35); a.z = zc.z + dz0 / l * (zc.r + .35); a.tx = null; } }
         const [hq, hr] = worldToHex(a.x, a.z), ti = W.map.idx.get(hq + ',' + hr);
         if (ti == null || W.revealVal[ti] < .98) continue;
         const walking = a.wait <= 0; a.wk = (a.wk || 0) + ((walking ? 1 : 0) - (a.wk || 0)) * Math.min(1, dt * 6);
-        const y = W.heightAt(a.x, a.z) + Math.abs(Math.sin(t * 9 + a.ph)) * .006 * a.wk;
+        const y = W.heightAt(a.x, a.z) + Math.abs(Math.sin(t * 9 + a.ph)) * .006 * AS * a.wk;
         const aw = K.im.geometry.attributes.aWalk; aw.array[n * 2] = a.ph; aw.array[n * 2 + 1] = a.wk;
         const graze = walking ? 0 : (Math.sin(t * .7 + a.ph) > -.2 ? -.22 : 0);
         m.compose(v.set(a.x, y, a.z), q.setFromEuler(e.set(0, a.ang, graze + Math.sin(t * 9 + a.ph) * .015 * a.wk, 'YXZ')), s.setScalar(a.s));

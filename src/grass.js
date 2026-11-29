@@ -7,10 +7,10 @@ import { rng } from './util.js';
 function tuft() {
   const r = rng(21), parts = [];
   for (let k = 0; k < 3; k++) {
-    const h = .07 + r() * .06, w = .011 + r() * .004, b = new THREE.PlaneGeometry(w, h, 1, 3), p = b.attributes.position;
+    const h = .032 + r() * .026, w = .0055 + r() * .0025, b = new THREE.PlaneGeometry(w, h, 1, 3), p = b.attributes.position;
     const lean = (r() - .5) * .5;
     for (let v = 0; v < p.count; v++) { const yy = p.getY(v) + h / 2, t = yy / h; p.setX(v, p.getX(v) * (1 - t * .92)); p.setY(v, yy); p.setZ(v, t * t * h * (.35 + lean)); }
-    b.rotateY(k * 2.094 + r() * .6); b.translate((r() - .5) * .03, 0, (r() - .5) * .03);
+    b.rotateY(k * 2.094 + r() * .6); b.translate((r() - .5) * .016, 0, (r() - .5) * .016);
     const c = new Float32Array(p.count * 3); for (let v = 0; v < p.count; v++) { const t = p.getY(v) / h, col = new THREE.Color(0x34501c).lerp(new THREE.Color(0xa9b862), Math.pow(Math.max(0, Math.min(1, t)), .8)); c.set([col.r, col.g, col.b], v * 3); }
     b.setAttribute('color', new THREE.BufferAttribute(c, 3)); b.deleteAttribute('uv'); parts.push(b);
   }
@@ -46,7 +46,7 @@ export class Grass {
           float ang = gh(W + 3.3) * 6.2831853, ca = cos(ang), sa = sin(ang);
           vec3 p = position * s; p.xz = vec2(ca * p.x - sa * p.z, sa * p.x + ca * p.z);
           float hg = max(position.y, 0.) * s, wv = sin(uTime * 1.6 + wp.x * 1.1 + wp.y * .8) * .6 + sin(uTime * 2.9 + wp.x * 2.7 - wp.y * 1.9) * .25;
-          p.x += wv * hg * hg * 7.; p.z += wv * hg * hg * 3.5;
+          p.x += wv * hg * hg * 15.; p.z += wv * hg * hg * 7.5;
           vec3 transformed = vec3(wp.x, texture2D(tGH, uv).r * 5. - 2.5 - .006, wp.y) + p;
           vGT = gh(W + 1.7); vGW = wp;`);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>

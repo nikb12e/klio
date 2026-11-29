@@ -170,7 +170,7 @@ class Engine {
 
     const c = this.controls = new OrbitControls(this.camera, canvas);
     c.enableDamping = true; c.dampingFactor = .085; c.screenSpacePanning = false;
-    c.minDistance = 6.5; c.maxDistance = this.map.big ? 48 : 26; c.minPolarAngle = .42; c.maxPolarAngle = 1.13;
+    c.minDistance = 3.2; c.maxDistance = this.map.big ? 48 : 26; c.minPolarAngle = .42; c.maxPolarAngle = 1.13;
     c.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
     c.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
     c.panSpeed = 1.1; c.rotateSpeed = .6; c.zoomSpeed = .9;

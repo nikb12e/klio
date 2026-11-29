@@ -1,6 +1,6 @@
 /* Klio · Town quarters: streets, ring road, square, walls, gardens and houses placed by footprint. */
 import * as THREE from 'three';
-import { MAT, bake, prop } from './models.js';
+import { MAT, bake, propM } from './models.js';
 import { rng } from './util.js';
 import { house, kindFor } from './houses.js';
 import { clumpMat, crownGeo } from './foliage.js';
@@ -39,15 +39,15 @@ export function buildDistrict(o) {
       if (y < .035) { why.sw = (why.sw || 0) + 1; return false; } if (!o.ok(o.cx + px, o.cz + pz)) { why.so = (why.so || 0) + 1; return false; } lo = Math.min(lo, y); hi = Math.max(hi, y); }
     if (hi - lo < .075 + rad * .08) return { lo, hi }; why.ss = (why.ss || 0) + 1; return false; };
   const baseY = (x, z, st) => Math.min(yAt(x, z), st.lo - ch + (st.hi - st.lo) * .3) - .004;
-  const PROPS = o.stage >= 7 ? [['Barrel_01', .15], ['wooden_crate_02', .09], ['wooden_crate_01', .1], ['wooden_bucket_02', .065], ['painted_wooden_bench', .085], ['wooden_stool_02', .07], ['wicker_basket_01', .07], ['wooden_ladder', .42]] : [];
+  const PROPS = o.stage >= 7 ? [['Barrel_01', .9], ['wooden_crate_02', .55], ['wooden_crate_01', .5], ['wooden_bucket_02', .35], ['painted_wooden_bench', .45], ['wooden_stool_02', .45], ['wicker_basket_01', .4], ['wooden_ladder', 3]] : [];
   const houseProps = (x, z, a, hx, hz) => { if (!PROPS.length || r() > .62) return; const own = placed.pop();
     const n = 1 + (r() < .35 ? 1 : 0), side = r() < .5 ? -1 : 1, ca = Math.cos(a), sa = Math.sin(a);
     for (let q = 0; q < n; q++) { const [nm, ht] = PROPS[(r() * PROPS.length) | 0], ladder = nm === 'wooden_ladder';
-      const lx = side * (hx + (ladder ? .02 : .055)), lz = ladder ? (r() - .5) * hz : (q ? -1 : 1) * hz * (.25 + r() * .45), px = x + ca * lx + sa * lz, pz = z - sa * lx + ca * lz;
-      if (!free(px, pz, ladder ? .03 : .045) || !site(px, pz, .05)) continue;
-      const pg = prop(g, nm, ht, px, pz, ladder ? a + side * Math.PI / 2 : r() * 6.28, yAt(px, pz) - .004); if (!pg) continue;
+      const lx = side * (hx + (ladder ? .012 : .03)), lz = ladder ? (r() - .5) * hz : (q ? -1 : 1) * hz * (.25 + r() * .45), px = x + ca * lx + sa * lz, pz = z - sa * lx + ca * lz;
+      if (!free(px, pz, .02) || !site(px, pz, .03)) continue;
+      const pg = propM(g, nm, ht, px, pz, ladder ? a + side * Math.PI / 2 : r() * 6.28, yAt(px, pz) - .004); if (!pg) continue;
       if (ladder) pg.rotation.set(0, a + (side > 0 ? -Math.PI / 2 : Math.PI / 2), 0, 'YXZ'), pg.rotateX(-.24);
-      placed.push({ x: px, z: pz, r: .045 }); }
+      placed.push({ x: px, z: pz, r: .02 }); }
     placed.unshift(own); };
   const wa = ROAD_A / 2 + r() * .1, wx = Math.cos(wa) * (plaza + .08), wz = Math.sin(wa) * (plaza + .08);
   if (o.L >= 2 && site(wx, wz, .1)) { const w = new THREE.Group(); w.position.set(wx, yAt(wx, wz), wz); w.scale.setScalar(1.6); cyl(w, .045, .05, .07, 10, MAT.found, 0, .012, 0); cyl(w, .036, .036, .01, 10, MAT.waterBlue, 0, .042, 0);
@@ -61,8 +61,8 @@ export function buildDistrict(o) {
     box(st, .12, .006, .08, q % 2 ? MAT.cloth : MAT.clothBlue, 0, .072, 0, 0, .18); box(st, .1, .025, .03, MAT.wood, 0, .03, .02);
     for (let k = 0; k < 3; k++) cyl(st, .008, .006, .012, 6, [MAT.clay, MAT.wheat, MAT.copper][k], -.03 + k * .03, .05, .02);
     g.add(st); placed.push({ x, z, r: .13 }); o.clear(o.cx + x, o.cz + z, .12);
-    if (PROPS.length) for (const [nm, ht, u] of [[q % 2 ? 'wooden_crate_02' : 'Barrel_01', q % 2 ? .08 : .12, .13], ['wicker_basket_02', .06, -.12]]) { const bx = x + Math.cos(a) * u, bz = z + Math.sin(a) * u;
-      if (free(bx, bz, .04)) { prop(g, nm, ht, bx, bz, r() * 6.28, yAt(bx, bz)); placed.push({ x: bx, z: bz, r: .04 }); } }
+    if (PROPS.length) for (const [nm, ht, u] of [[q % 2 ? 'wooden_crate_02' : 'Barrel_01', q % 2 ? .55 : .9, .12], ['wicker_basket_02', .4, -.11], ['wooden_bucket_02', .35, .15]]) { const bx = x + Math.cos(a) * u, bz = z + Math.sin(a) * u;
+      if (free(bx, bz, .02)) { propM(g, nm, ht, bx, bz, r() * 6.28, yAt(bx, bz)); placed.push({ x: bx, z: bz, r: .02 }); } }
   }
   const bb = new THREE.Box3(), sz = new THREE.Vector3(), ring = gR > 2.8 ? gR * .62 : 0, RW = .085, walk = .05, tight = o.L >= 4;
   const cur = [];

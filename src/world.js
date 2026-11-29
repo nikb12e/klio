@@ -478,9 +478,9 @@ export class World {
   flowerGeo(seed) {
     const r = rng(seed), stems = [], heads = [];
     for (let k = 0; k < 6; k++) {
-      const h = .05 + r() * .05, x = (r() - .5) * .14, z = (r() - .5) * .14;
-      const st = new THREE.PlaneGeometry(.004, h, 1, 2); st.translate(0, h / 2, 0); st.rotateY(r() * 3); st.translate(x, 0, z); st.deleteAttribute('uv'); stems.push(st);
-      const hd = new THREE.CircleGeometry(.011 + r() * .006, 5); hd.rotateX(-Math.PI / 2 + (r() - .5) * .6); hd.translate(x, h, z); hd.deleteAttribute('uv'); heads.push(hd);
+      const h = .024 + r() * .02, x = (r() - .5) * .09, z = (r() - .5) * .09;
+      const st = new THREE.PlaneGeometry(.0025, h, 1, 2); st.translate(0, h / 2, 0); st.rotateY(r() * 3); st.translate(x, 0, z); st.deleteAttribute('uv'); stems.push(st);
+      const hd = new THREE.CircleGeometry(.0055 + r() * .003, 5); hd.rotateX(-Math.PI / 2 + (r() - .5) * .6); hd.translate(x, h, z); hd.deleteAttribute('uv'); heads.push(hd);
     }
     return { stems: mergeGeometries(stems), heads: mergeGeometries(heads) };
   }
@@ -494,7 +494,7 @@ export class World {
     for (const t of T) {
       if ((t.i & 31) === 0) await this.yieldTo(t.i / T.length * .5);
       const B = t.b, tk = () => TV[(r() * 3) | 0];
-      const tryAdd = (k, n, rad, s0, s1, max = .7) => { for (let i = 0; i < n; i++) { const [x, z] = rnd(t, rad); if (this.slopeAt(x, z) < max && this.heightAt(x, z) > .06) add(k, t, x, z, s0 + r() * (s1 - s0)); } };
+      const tryAdd = (k, n, rad, s0, s1, max = .7) => { if (k === 'shrub' || k === 'fern') n *= 2; for (let i = 0; i < n; i++) { const [x, z] = rnd(t, rad); if (this.slopeAt(x, z) < max && this.heightAt(x, z) > .06) add(k, t, x, z, s0 + r() * (s1 - s0)); } };
       if (B === 'travnik' || B === 'ravnica') { const n = Math.round((B === 'travnik' ? 3 : 2) * q); for (let f = 0; f < n; f++) tryAdd(['flowerA', 'flowerB', 'flowerC'][(r() * 3) | 0], 1, .88, .8, 1.25, .6); }
       if (B === 'gozd') { tryAdd('pine', Math.round(6 * q + 1), .82, .8, 1.25); for (let n = Math.round(.8 * q + .4); n > 0; n--) tryAdd(tk(), 1, .8, .85, 1.15); tryAdd('shrub', Math.round(3 * fd), .85, .7, 1.2); tryAdd('fern', Math.round(4 * fd), .85, .6, 1); if (r() > .6) tryAdd('mossrock', 1, .8, .7, 1.2); }
       else if (B === 'travnik') { if (r() > .72) tryAdd(tk(), 1, .75, .85, 1.1); tryAdd('shrub', Math.round(2 * fd), .85, .6, 1); if (r() > .5) tryAdd('pine', 1, .8, .7, 1); if (r() > .85) tryAdd('rock', 1, .8, .5, .9); }
@@ -515,9 +515,9 @@ export class World {
     const fromModel = (name, height, byMax) => { const M = A.models[name]; const sc = height / (byMax ? Math.max(M.size.x, M.size.y, M.size.z) : M.h); return M.parts.map(p => ({ geo: p.geo.clone().scale(sc, sc, sc), mat: p.mat })); };
     const kinds = {
       tree: fromModel('island_tree_02', 1.6), tree1: fromModel('island_tree_01', 1.75), tree3: fromModel('island_tree_03', 1.35),
-      cliff: fromModel('mountainside', 1.05), crag: fromModel('rock_face_01', .55, true), coast: fromModel('coast_rocks_01', .95, true), quiver: fromModel('quiver_tree_02', 1.2), shrub: fromModel('shrub_02', .42), fern: fromModel('fern_02', .32),
+      cliff: fromModel('mountainside', 1.05), crag: fromModel('rock_face_01', .55, true), coast: fromModel('coast_rocks_01', .95, true), quiver: fromModel('quiver_tree_02', 1.2), shrub: fromModel('shrub_02', .15), fern: fromModel('fern_02', .075),
       rock: fromModel('rock_09', .3, true), stone: fromModel('stone_01', .28, true), boulder: fromModel('namaqualand_boulder_02', .75, true), mossrock: fromModel('rock_moss_set_01', .4, true),
-      stump: fromModel('tree_stump_01', .26, true), deadtree: fromModel('dead_tree_trunk_02', .7, true),
+      stump: fromModel('tree_stump_01', .06, true), deadtree: fromModel('dead_tree_trunk_02', .7, true),
     };
     const pg = this.pineGeo();
     const bt = A.tex.bark_brown_02.d.clone(); bt.repeat.set(1, 3); bt.needsUpdate = true;
@@ -537,9 +537,9 @@ export class World {
     kinds.flowerA = fl(0xf4f1e6, 11); kinds.flowerB = fl(0xf2c94c, 12); kinds.flowerC = fl(0xb58ad8, 13);
     const blades = [], gr = rng(9);
     for (let k = 0; k < 7; k++) {
-      const h = .07 + gr() * .07, b = new THREE.PlaneGeometry(.012, h, 1, 3); const p = b.attributes.position;
-      for (let v = 0; v < p.count; v++) { const yy = p.getY(v) + h / 2; p.setX(v, p.getX(v) * (1 - yy / h)); p.setY(v, yy); p.setZ(v, yy * yy * 2.5); }
-      b.rotateY(gr() * 6.28); b.translate((gr() - .5) * .09, 0, (gr() - .5) * .09);
+      const h = .03 + gr() * .028, b = new THREE.PlaneGeometry(.006, h, 1, 3); const p = b.attributes.position;
+      for (let v = 0; v < p.count; v++) { const yy = p.getY(v) + h / 2; p.setX(v, p.getX(v) * (1 - yy / h)); p.setY(v, yy); p.setZ(v, yy * yy * 6); }
+      b.rotateY(gr() * 6.28); b.translate((gr() - .5) * .05, 0, (gr() - .5) * .05);
       const c = new Float32Array(p.count * 3); for (let v = 0; v < p.count; v++) { const col = new THREE.Color(0x3e5a1e).lerp(new THREE.Color(0xa8b45a), p.getY(v) / h * .9); c.set([col.r, col.g, col.b], v * 3); }
       b.setAttribute('color', new THREE.BufferAttribute(c, 3)); b.deleteAttribute('uv'); b.computeVertexNormals(); blades.push(b);
     }
